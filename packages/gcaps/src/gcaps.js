@@ -186,7 +186,7 @@ const makeMinter_ = ({ sheet, digest, random, now }) => {
       if (row[col('id')]) throw Error(`row ${rowNum} has a webkey; clear its id to make a new one`);
       const swiss = random();
       sheet.getRange(rowNum, col('id') + 1).setValue(webkeyId_(digest, swiss));
-      sheet.getRange(rowNum, col('created') + 1).setValue(now().toISOString());
+      sheet.getRange(rowNum, col('created') + 1).setValue(now()); // a Date: Sheets stores a date-time, not text
       return { swiss };
     },
   });

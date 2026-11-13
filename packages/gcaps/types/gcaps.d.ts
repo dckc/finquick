@@ -47,7 +47,7 @@ interface GmailThread {
  */
 interface WebkeysSheet {
   getDataRange(): { getValues(): unknown[][] };
-  getRange(row: number, column: number): { setValue(value: string): unknown };
+  getRange(row: number, column: number): { setValue(value: string | Date): unknown };
 }
 
 /** The Gmail advanced service, as appsscript.json enables it: only what we read. */

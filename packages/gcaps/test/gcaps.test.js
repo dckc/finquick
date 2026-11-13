@@ -139,7 +139,7 @@ test('gcaps', async t => {
     const { grid, minter } = story();
     const { swiss } = minter.mint(2);
     assert.equal(swiss, 'swiss1');
-    assert.deepEqual(grid[1], [sha256(swiss), 'label:agent roof claim', 'for Claude: hail roof', '2026-11-13T20:00:00.000Z']);
+    assert.deepEqual(grid[1], [sha256(swiss), 'label:agent roof claim', 'for Claude: hail roof', new Date('2026-11-13T20:00:00Z')]);
     assert.ok(!JSON.stringify(grid).includes(`"${swiss}"`));
   });
 
