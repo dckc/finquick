@@ -24,7 +24,8 @@ Who holds what:
   change what they find. Edit access is minting authority: keep the
   spreadsheet unshared.
 - **A webkey's holder** can list what its query shows and fetch those
-  messages. Nothing else; not the sheet, not other webkeys.
+  messages, and narrow the query with more terms (`after:2001/01/01`).
+  Nothing else; not the sheet, not other webkeys.
 
 ## Set up
 
@@ -67,5 +68,13 @@ web app's replies aren't JSON.
 - `make cache WEBKEY=<file> OUT=<dir>` saves each message once as
   `<date>-<subject>-<id>.eml`, and the query's results as `threads.json`.
   Keep the webkey file mode 0600.
+
+A query finds at most 100 threads. To see others, narrow it: in the
+page's box, or `make cache ... REFINE='after:2001/01/01 before:2002/01/01'`.
+The terms must all match, along with the row's query. So that they can
+only narrow it, they're plain: words, `"phrases"`, and Gmail operators
+such as `from:`, `subject:`, `label:`, `after:`, `older_than:`, maybe
+negated with `-`. No `OR`, grouping, or `in:`; see `refineQuery_` in
+`src/gcaps.js`.
 
 `make test` runs the story with node's test runner.

@@ -27,7 +27,8 @@ deploy: push
 	$(CLASP) deploy $(if $(DEPLOYMENT_ID),--deploymentId $(DEPLOYMENT_ID)) --description "$(shell git describe --always --dirty)"
 
 # make cache WEBKEY=~/.config/gcaps/hail-roof.webkey OUT=~/dmfin/.tmp/cache-gmail/hail-roof
+# and, to narrow the webkey's query: REFINE=after:2001/01/01
 cache:
-	node scripts/mail-cache.js $(WEBKEY) $(OUT)
+	node scripts/mail-cache.js $(WEBKEY) $(OUT) $(if $(REFINE),'$(REFINE)')
 
 .PHONY: test typecheck create push deploy cache

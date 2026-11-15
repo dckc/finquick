@@ -3,10 +3,11 @@
 /**
  * mail-cache: save what a mailQuery webkey shows as .eml files.
  *
- *   node scripts/mail-cache.js WEBKEY_FILE OUT_DIR
+ *   node scripts/mail-cache.js WEBKEY_FILE OUT_DIR [REFINE]
  *
  * WEBKEY_FILE holds the webkey (keep it 0600); nothing else here knows
- * it. Each message is saved once, as its raw RFC 822, named by date,
+ * it. REFINE narrows the webkey's query, e.g. after:2001/01/01; see
+ * refineQuery_ in src/gcaps.js for what it may say. Each message is saved once, as its raw RFC 822, named by date,
  * subject and Gmail id, and never rewritten: a message doesn't change.
  * OUT_DIR/threads.json is what the query found this time.
  *
@@ -48,8 +49,9 @@ export const fileName = m => {
 /**
  * @param {string} webkey
  * @param {typeof fetch} fetch
+ * @param {string} [refine] more terms for the webkey's query
  */
-export const makeClient = (webkey, fetch) => {
+export const makeClient = (webkey, fetch, refine) => {
   const { base, s } = parseWebkey(webkey);
   /** @param {string} method @param {unknown[]} args */
   const call = async (method, args = []) => {
@@ -65,10 +67,10 @@ export const makeClient = (webkey, fetch) => {
     return reply.ok;
   };
   return Object.freeze({
-    threads: () => call('threads'),
+    threads: () => call('threads', refine ? [refine] : []),
     /** @param {string} id */
     raw: async id => {
-      const { raw } = await call('raw', [id]);
+      const { raw } = await call('raw', refine ? [id, refine] : [id]);
       return Buffer.from(raw, 'base64'); // takes base64url too
     },
   });
@@ -107,9 +109,9 @@ const main = async (
   argv = process.argv.slice(2),
   { fs = fsp, path = nodePath, fetch = globalThis.fetch } = {},
 ) => {
-  const [keyFile, out] = argv;
-  if (!keyFile || !out) throw Error('usage: mail-cache.js WEBKEY_FILE OUT_DIR');
-  const client = makeClient(await fs.readFile(keyFile, 'utf8'), fetch);
+  const [keyFile, out, refine] = argv;
+  if (!keyFile || !out) throw Error('usage: mail-cache.js WEBKEY_FILE OUT_DIR [REFINE]');
+  const client = makeClient(await fs.readFile(keyFile, 'utf8'), fetch, refine);
   const { found, saved } = await cacheMail(client, out, { fs, path });
   const count = found.threads.reduce((n, t) => n + t.messages.length, 0);
   console.log(`${found.query}: ${found.threads.length} threads, ${count} messages, ${saved.length} new`);

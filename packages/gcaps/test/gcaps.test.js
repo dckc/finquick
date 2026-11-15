@@ -15,7 +15,7 @@ import { cacheMail, fileName, makeClient, parseWebkey } from '../scripts/mail-ca
  */
 const loadGcaps = async ({ readFile }) => {
   const src = await readFile(new URL('../src/gcaps.js', import.meta.url), 'utf8');
-  return vm.runInNewContext(`${src}\n;({ makeCapTable_, makeMinter_, makeMailQuery_, invoke_ })`);
+  return vm.runInNewContext(`${src}\n;({ makeCapTable_, makeMinter_, makeMailQuery_, invoke_, refineQuery_ })`);
 };
 
 // plain objects of this realm, for deepEqual
@@ -32,7 +32,11 @@ const mailbox = [
   message('d1', 't4', 'Sat, 11 Jul 2026 08:00:00 -0500', 'orders@shop.example', 'Bidet seat shipped'),
 ];
 // what Gmail finds for each query, most recent thread first
-const searches = { 'label:agent roof claim': ['t2', 't1'], roof: ['t2', 't1', 't3'] };
+const searches = {
+  'label:agent roof claim': ['t2', 't1'],
+  '(label:agent roof claim) after:2026/07/01': ['t2'],
+  roof: ['t2', 't1', 't3'],
+};
 
 const fakeGmail = calls => ({
   Users: {
@@ -119,7 +123,7 @@ test('parseWebkey and fileName', () => {
 
 // gcaps.js and mail-cache.js, with gcaps.js loaded once for them all
 test('gcaps', async t => {
-  const { makeCapTable_, makeMinter_, makeMailQuery_, invoke_ } = await loadGcaps({ readFile });
+  const { makeCapTable_, makeMinter_, makeMailQuery_, invoke_, refineQuery_ } = await loadGcaps({ readFile });
   // the table and the minter, given just the powers each takes; and
   // E(s).method(...args), which does what doPost does
   const story = () => {
@@ -164,6 +168,36 @@ test('gcaps', async t => {
     assert.throws(() => mail.raw('d1'), /not found: d1/);
   });
 
+  await t.test("the webkey's holder can narrow its query, and see just those threads", () => {
+    const { minter, E } = story();
+    const mail = E(minter.mint(2).swiss);
+    const found = mail.threads('after:2026/07/01');
+    assert.equal(found.query, '(label:agent roof claim) after:2026/07/01');
+    assert.deepEqual(subjects(found), [['Claim 0042: payment issued']]);
+    assert.equal(mail.raw('b1', 'after:2026/07/01').threadId, 't2');
+    assert.throws(() => mail.raw('a1', 'after:2026/07/01'), /not found: a1/); // the query finds it; the refinement doesn't
+    assert.equal(mail.threads('').query, 'label:agent roof claim');
+  });
+
+  await t.test('a refinement adds terms; it never widens', () => {
+    const base = 'label:abc';
+    const ok = {
+      'after:2001/01/01': '(label:abc) after:2001/01/01',
+      '  from:adjuster@acme-mutual.example   -is:unread ': '(label:abc) from:adjuster@acme-mutual.example -is:unread',
+      'subject:"payment issued" roof': '(label:abc) subject:"payment issued" roof',
+      'Label:xyz newer_than:2y': '(label:abc) Label:xyz newer_than:2y',
+      '   ': 'label:abc',
+    };
+    for (const [refine, q] of Object.entries(ok)) assert.equal(refineQuery_(base, refine), q, refine);
+    const widen = [
+      'x OR in:anywhere', 'x or y', '{x y}', 'x) OR (y', '(x)', 'x | y', '"a OR b"', 'a AROUND b',
+      'in:anywhere', 'in:trash', '-in:inbox', 'label:trash', 'is:"Spam"', 'is:spam', 'label:anywhere',
+      '--in:trash', 'http://x', 'foo:bar', '"in:trash"', '"x', 'subject:"(x"', 'x'.repeat(201),
+    ];
+    for (const refine of widen) assert.throws(() => refineQuery_(base, refine), /refine:/, refine);
+    assert.throws(() => refineQuery_(base, ['after:2001']), /refine: not a string/);
+  });
+
   await t.test('editing the query steers the webkey; deleting the row revokes it', () => {
     const { grid, minter, E } = story();
     const mail = E(minter.mint(2).swiss);
@@ -190,6 +224,8 @@ test('gcaps', async t => {
     assert.throws(() => invoke_(mail, 42, []), /no such method: 42/);
     assert.throws(() => invoke_(mail, 'threads', 'x'), /args: not an array/);
     assert.throws(() => E(swiss).raw({ id: 'a1' }), /id: not a string/);
+    assert.throws(() => E(swiss).threads('in:anywhere'), /refine: no in: operator/);
+    assert.throws(() => E(swiss).raw('a1', 'x OR y'), /refine: no OR/);
     assert.equal(io.calls.length, 0, 'no mail read');
   });
 
@@ -222,5 +258,19 @@ test('gcaps', async t => {
     assert.equal(files.get('2026-06-02-claim-0042-inspection-a1.eml'), 'saved before');
     assert.equal(JSON.parse(files.get('threads.json')).threads.length, 2);
     assert.deepEqual((await cacheMail(client, 'out', { fs, path })).saved, []);
+  });
+
+  await t.test('cacheMail, refined, saves just what the refinement finds', async () => {
+    const { minter, E } = story();
+    const client = makeClient(webkey + minter.mint(2).swiss, fakeFetch(E), 'after:2026/07/01');
+    const files = new Map();
+    const fs = {
+      mkdir: async () => {},
+      readdir: async () => [...files.keys()],
+      writeFile: async (p, data) => files.set(p, String(data)),
+    };
+    const { saved, found } = await cacheMail(client, 'out', { fs, path: { join: (...parts) => parts.at(-1) } });
+    assert.deepEqual(saved, ['2026-07-06-claim-0042-payment-issued-b1.eml']);
+    assert.equal(found.query, '(label:agent roof claim) after:2026/07/01');
   });
 });
