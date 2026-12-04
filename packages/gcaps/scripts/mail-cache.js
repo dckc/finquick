@@ -16,17 +16,9 @@
  */
 import * as fsp from 'node:fs/promises';
 import * as nodePath from 'node:path';
+import { makeCall, parseWebkey } from './webkey.js';
 
-/**
- * @param {string} webkey
- * @returns {{ base: string, s: string }}
- */
-export const parseWebkey = webkey => {
-  const [base, fragment] = webkey.trim().split('#');
-  const s = new URLSearchParams(fragment || '').get('s');
-  if (!base.startsWith('https://') || !s) throw Error('expected https://...#s=...');
-  return { base, s };
-};
+export { parseWebkey };
 
 /** @param {string} text */
 const slug = text =>
@@ -52,20 +44,7 @@ export const fileName = m => {
  * @param {string} [refine] more terms for the webkey's query
  */
 export const makeClient = (webkey, fetch, refine) => {
-  const { base, s } = parseWebkey(webkey);
-  /** @param {string} method @param {unknown[]} args */
-  const call = async (method, args = []) => {
-    // text/plain: Apps Script reads the body as is, and answers by redirect
-    const res = await fetch(base, {
-      method: 'POST',
-      headers: { 'content-type': 'text/plain' },
-      body: JSON.stringify({ s, method, args }),
-    });
-    if (!res.ok) throw Error(`${method}: HTTP ${res.status}`);
-    const reply = await res.json();
-    if ('error' in reply) throw Error(`${method}: ${reply.error}`);
-    return reply.ok;
-  };
+  const call = makeCall(webkey, fetch);
   return Object.freeze({
     threads: () => call('threads', refine ? [refine] : []),
     /** @param {string} id */

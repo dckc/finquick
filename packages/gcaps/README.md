@@ -10,6 +10,9 @@ Apps Script web app runs as you and holds the Gmail authority, and each
 https://script.google.com/macros/s/<deployment>/exec#s=<swiss number>
 ```
 
+Browsers don't send the fragment, so the secret stays out of logs;
+programs POST it in the body.
+
 A row's webkey shows the threads its Gmail query finds, and their
 messages as raw RFC 822 (`.eml`). Editing the query steers what the
 webkey sees without minting a new one; to keep a webkey to mail you've

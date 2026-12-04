@@ -3,20 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import vm from 'node:vm';
 import { cacheMail, fileName, makeClient, parseWebkey } from '../scripts/mail-cache.js';
-
-/**
- * Apps Script files share one global scope; run gcaps.js in a context of
- * its own, and get its makers. (A script's top-level consts aren't
- * properties of the context, so the script hands them back.)
- * @param {{ readFile: typeof readFile }} io
- */
-const loadGcaps = async ({ readFile }) => {
-  const src = await readFile(new URL('../src/gcaps.js', import.meta.url), 'utf8');
-  return vm.runInNewContext(`${src}\n;({ makeCapTable_, makeMinter_, makeMailQuery_, invoke_, refineQuery_ })`);
-};
+import { loadSrc } from './load.js';
 
 // plain objects of this realm, for deepEqual
 const plain = x => JSON.parse(JSON.stringify(x));
@@ -123,14 +113,18 @@ test('parseWebkey and fileName', () => {
 
 // gcaps.js and mail-cache.js, with gcaps.js loaded once for them all
 test('gcaps', async t => {
-  const { makeCapTable_, makeMinter_, makeMailQuery_, invoke_, refineQuery_ } = await loadGcaps({ readFile });
+  const { makeCapTable_, makeMinter_, makeMailQuery_, invoke_, refineQuery_, mailRevive_, mailPrepare_ } =
+    await loadSrc({ readFile, readdir, vm }, [
+      'makeCapTable_', 'makeMinter_', 'makeMailQuery_', 'invoke_', 'refineQuery_', 'mailRevive_', 'mailPrepare_',
+    ]);
   // the table and the minter, given just the powers each takes; and
   // E(s).method(...args), which does what doPost does
   const story = () => {
     const io = makeIO();
     const { sheet, digest, random, now, gmail, base64 } = io;
-    const table = makeCapTable_({ sheet, digest, revive: query => makeMailQuery_({ gmail, base64 }, query) });
-    const minter = makeMinter_({ sheet, digest, random, now });
+    const revive = mailRevive_(query => makeMailQuery_({ gmail, base64 }, query));
+    const table = makeCapTable_({ digest, kinds: [{ sheetName: 'Webkeys', sheet, revive }] });
+    const minter = makeMinter_({ sheet, sheetName: 'Webkeys', digest, random, now, prepare: mailPrepare_ });
     /** @param {unknown} s */
     const E = s =>
       new Proxy({}, {
@@ -236,8 +230,8 @@ test('gcaps', async t => {
     assert.throws(() => minter.mint(4), /row 4: no query/);
     assert.throws(() => minter.mint(1), /row 1: not a Webkeys row/);
     assert.throws(() => minter.mint(9), /row 9: not a Webkeys row/);
-    assert.throws(() => makeCapTable_({ sheet: null }), /no Webkeys sheet/);
-    assert.throws(() => makeMinter_({ sheet: null }), /no Webkeys sheet/);
+    assert.throws(() => makeCapTable_({ digest: () => [], kinds: [{ sheet: null }] }).lookup('x'), /no such webkey/);
+    assert.throws(() => makeMinter_({ sheet: null, sheetName: 'Webkeys' }), /no Webkeys sheet/);
   });
 
   await t.test('cacheMail saves each message once', async () => {
