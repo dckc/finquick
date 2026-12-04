@@ -1,4 +1,4 @@
-# gcaps - webkeys for narrow views of Google data
+# gcaps - webkeys for narrow views of Google data, from Apps Script
 
 Gmail's narrowest OAuth scope, `gmail.readonly`, reads the whole
 mailbox. To let an agent (or anyone) see some threads and nothing more,
@@ -19,16 +19,25 @@ webkey sees without minting a new one; to keep a webkey to mail you've
 picked out, put a label in its query (`label:agent roof claim`). See
 `src/gcaps.js` for the design.
 
+Calendars are the second kind: a webkey for a row of the **Calendars**
+sheet sees one calendar. With write and projects style checked, it can
+also review and annotate projects, the way I keep my GTD projects
+calendar; see [Calendars](#calendars) and `src/gcal.js`.
+
 Who holds what:
 
-- **The script** holds Gmail read-only (its manifest asks for no more),
-  plus Sheets and the spreadsheet's menu UI.
+- **The script** holds Gmail read-only, Calendar read-write (events on
+  any of my calendars, and the list of them), plus Sheets and the
+  spreadsheet's menu UI. Its manifest asks for no more.
 - **The spreadsheet's editors** can mint webkeys, revoke them, and
   change what they find. Edit access is minting authority: keep the
   spreadsheet unshared.
-- **A webkey's holder** can list what its query shows and fetch those
-  messages, and narrow the query with more terms (`after:2001/01/01`).
-  Nothing else; not the sheet, not other webkeys.
+- **A mail webkey's holder** can list what its query shows and fetch
+  those messages, and narrow the query with more terms
+  (`after:2001/01/01`). Nothing else; not the sheet, not other webkeys.
+- **A calendar webkey's holder** can list and get its calendar's events,
+  narrowed by search and date; and, if its row allows, review and note
+  them. Nothing else: not other calendars, not the list of them.
 
 ## Set up
 
@@ -80,4 +89,67 @@ such as `from:`, `subject:`, `label:`, `after:`, `older_than:`, maybe
 negated with `-`. No `OR`, grouping, or `in:`; see `refineQuery_` in
 `src/gcaps.js`.
 
-`make test` runs the story with node's test runner.
+## Calendars
+
+### Set up
+
+The manifest now asks for Calendar too: after `make push`, run `onOpen`
+in the script editor again and grant it. Then **Webkeys > Set up
+Calendars sheet** makes three sheets:
+
+- **Calendar list**: my calendars, `name` and `id`. Setup is the only
+  time the script lists them; run it again for calendars made since.
+- **Calendars**: one row per webkey. `calendar` is a drop-down of those
+  names; `write` and `projects style` are checkboxes; picking Projects
+  checks projects style. Then `note`, `id`, `created`, and (hidden)
+  `calendarId`.
+- **Log**: a row per write, made before the write is sent: `when`, which
+  `webkey` (its id), `method`, `event`, `before`, `after`. Without it,
+  webkeys can't write.
+
+Mint a Calendars row as for mail. Minting records the calendar's id; if
+the row's calendar later names another calendar, its webkey is refused
+(mint again). Unchecking write steers the webkey to read-only. Write
+needs projects style: minting refuses write without it.
+
+### Projects style
+
+Each project is an all-day event, and its start date is the next review.
+Weeks run Sunday through Saturday:
+
+- **overdue** iff it starts on or before this week's Saturday
+- **priority** by its weekday: Tuesday High, Wednesday Normal, Thursday
+  Low; else none
+
+`review(id, { week, priority })` moves a project to that priority's
+weekday in the week of `week` (any day of it), keeping its length. It
+refuses a day not after this week, a timed event, or a recurring one.
+`note(id, text)` adds a line to the description; text is escaped, and
+what was there stays.
+
+### Use it
+
+`scripts/gcal.js` chains to narrow, then fires, as toybox's WebApp does:
+
+```js
+const cal = makeCalendar(makeCall(webkey, fetch));
+await cal.search('roof').through('2027-03-01').list();
+await cal.event(id).review({ week: '2026-12-13', priority: 'High' });
+await cal.event(id).note('called the adjuster');
+```
+
+Narrowing goes with each request: search terms add up, and the window
+(by default, a year back through 13 weeks ahead) only shrinks. From the
+shell, with the webkey in a 0600 file:
+
+```
+node scripts/gcal.js KEY list [SEARCH]
+node scripts/gcal.js KEY get EVENT_ID
+node scripts/gcal.js KEY review EVENT_ID 2026-12-13 High
+node scripts/gcal.js KEY note EVENT_ID 'called the adjuster'
+```
+
+## Test
+
+`make test` runs the stories (mail, and a weekly review) with node's
+test runner; `make typecheck` checks `src/`.

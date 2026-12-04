@@ -6,12 +6,15 @@
  * @param {{ ui?: GoogleAppsScript.Base.Ui }} io
  */
 function onOpen(_e, { ui = SpreadsheetApp.getUi() } = {}) {
-  ui.createMenu('Webkeys').addItem('Mint webkey for selected row', 'mintSelectedRow').addToUi();
+  ui.createMenu('Webkeys')
+    .addItem('Mint webkey for selected row', 'mintSelectedRow')
+    .addItem('Set up Calendars sheet', 'setupCalendars')
+    .addToUi();
 }
 
 /**
- * Give the selected row of the Webkeys sheet a webkey, and show it once.
- * Without a Webkeys sheet, make one.
+ * Give the selected row of the Webkeys or Calendars sheet a webkey, and
+ * show it once. Without a Webkeys sheet, make one.
  *
  * @param {unknown} _nonce
  * @param {object} io
@@ -46,9 +49,12 @@ function mintSelectedRow(_nonce, {
   }
   const selected = doc.getActiveRange();
   const sheetName = selected ? selected.getSheet().getName() : '';
-  const prepare = sheetName === WEBKEYS.sheetName ? mailPrepare_ : null;
+  const prepare =
+    sheetName === WEBKEYS.sheetName ? mailPrepare_
+    : sheetName === CALENDARS.sheetName ? calendarPrepare_(doc.getSheetByName(CALENDAR_LIST.sheetName))
+    : null;
   if (!selected || !prepare || selected.getNumRows() !== 1) {
-    throw Error(`Select one row of the ${WEBKEYS.sheetName} sheet.`);
+    throw Error(`Select one row of the ${WEBKEYS.sheetName} or ${CALENDARS.sheetName} sheet.`);
   }
   props.setProperty('spreadsheet', doc.getId()); // where the web app finds the table
   const minter = makeMinter_({ sheet: selected.getSheet(), sheetName, digest, random, now, prepare });
@@ -59,6 +65,76 @@ function mintSelectedRow(_nonce, {
   );
   page.webkey = `${webAppUrl}#s=${swiss}`;
   ui.showModalDialog(page.evaluate().setWidth(520).setHeight(220), 'Webkey');
+}
+
+/**
+ * List my calendars in the Calendar list sheet, and make the Calendars
+ * sheet (a drop-down of those names, and checkboxes) and the Log sheet,
+ * if they're missing. Run it again to list calendars made since; that
+ * leaves the Calendars rows as they are.
+ *
+ * @param {unknown} _nonce
+ * @param {object} io
+ * @param {GoogleAppsScript.Base.Ui} [io.ui]
+ * @param {GoogleAppsScript.Spreadsheet.SpreadsheetApp} [io.sheets]
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} [io.doc]
+ * @param {CalendarLister} [io.calendar]
+ */
+function setupCalendars(_nonce, {
+  ui = SpreadsheetApp.getUi(),
+  sheets = SpreadsheetApp,
+  doc = sheets.getActive(),
+  calendar = Calendar,
+} = {}) {
+  asOwner_();
+  const rows = calendarListRows_(calendar);
+  const list = doc.getSheetByName(CALENDAR_LIST.sheetName) || doc.insertSheet(CALENDAR_LIST.sheetName);
+  list.clearContents();
+  list.getRange(1, 1, rows.length + 1, CALENDAR_LIST.hd.length).setValues([[...CALENDAR_LIST.hd], ...rows]);
+
+  let cals = doc.getSheetByName(CALENDARS.sheetName);
+  const made = !cals;
+  if (!cals) {
+    cals = doc.insertSheet(CALENDARS.sheetName);
+    cals.appendRow([...CALENDARS.hd]);
+  }
+  const hd = cals.getRange(1, 1, 1, cals.getLastColumn()).getValues()[0];
+  /** @param {string} name */
+  const col = name => {
+    const ix = hd.indexOf(name);
+    if (ix < 0) throw Error(`${CALENDARS.sheetName}: no ${name} column`);
+    return ix + 1;
+  };
+  const n = cals.getMaxRows() - 1;
+  const names = list.getRange(2, 1, Math.max(rows.length, 1), 1);
+  cals.getRange(2, col('calendar'), n, 1)
+    .setDataValidation(sheets.newDataValidation().requireValueInRange(names, true).setAllowInvalid(false).build());
+  if (made) {
+    // insertCheckboxes unchecks every cell, so only on a new sheet
+    cals.getRange(2, col('write'), n, 1).insertCheckboxes();
+    cals.getRange(2, col('projects style'), n, 1).insertCheckboxes();
+    cals.hideColumns(col('calendarId'));
+  }
+  if (!doc.getSheetByName(LOG.sheetName)) doc.insertSheet(LOG.sheetName).appendRow([...LOG.hd]);
+  ui.alert(`Listed ${rows.length} calendars. In the ${CALENDARS.sheetName} sheet, pick a calendar in a row, select the row, and mint.`);
+}
+
+/**
+ * Picking the Projects calendar in a Calendars row checks its projects
+ * style. (A simple trigger; a visitor calling it by way of
+ * google.script.run can pass data, not a Range, so it fails.)
+ *
+ * @param {GoogleAppsScript.Events.SheetsOnEdit} e
+ */
+function onEdit(e) {
+  const range = e.range;
+  if (range.getNumRows() !== 1 || range.getNumColumns() !== 1) return;
+  const sheet = range.getSheet();
+  if (sheet.getName() !== CALENDARS.sheetName) return;
+  const hd = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  if (hd[range.getColumn() - 1] !== 'calendar' || range.getValue() !== CALENDARS.projects) return;
+  const projects = hd.indexOf('projects style');
+  if (projects >= 0) sheet.getRange(range.getRow(), projects + 1).setValue(true);
 }
 
 /**

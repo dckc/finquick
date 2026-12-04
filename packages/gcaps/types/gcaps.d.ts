@@ -52,3 +52,62 @@ interface WebkeysSheet {
 
 /** The Gmail advanced service, as appsscript.json enables it: only what we read. */
 declare const Gmail: GmailReader;
+
+/** The Log sheet: a row per calendar write. */
+interface LogSheet {
+  appendRow(row: unknown[]): unknown;
+}
+
+/** An event's start or end: date for all-day events, dateTime otherwise. */
+interface CalendarEventTime {
+  date?: string;
+  dateTime?: string;
+  timeZone?: string;
+}
+
+/** The part of a Calendar v3 event we use. */
+interface CalendarEvent {
+  id: string;
+  status?: string;
+  summary?: string;
+  description?: string;
+  start: CalendarEventTime;
+  end: CalendarEventTime;
+  recurringEventId?: string;
+  recurrence?: string[];
+}
+
+/**
+ * The Calendar advanced service, as a webkey uses it: one calendar's
+ * events, by the id its row was minted for.
+ */
+interface CalendarEditor {
+  Events: {
+    list(
+      calendarId: string,
+      opts: {
+        timeMin: string;
+        timeMax: string;
+        singleEvents: true;
+        orderBy: 'startTime';
+        maxResults: number;
+        q?: string;
+      },
+    ): { items?: CalendarEvent[]; nextPageToken?: string };
+    get(calendarId: string, eventId: string): CalendarEvent;
+    patch(resource: Partial<CalendarEvent>, calendarId: string, eventId: string): CalendarEvent;
+  };
+}
+
+/** The Calendar advanced service, as setup uses it: listing calendars. */
+interface CalendarLister {
+  CalendarList: {
+    list(opts: { pageToken?: string }): {
+      items?: { id: string; summary?: string; summaryOverride?: string }[];
+      nextPageToken?: string;
+    };
+  };
+}
+
+/** The Calendar advanced service, as appsscript.json enables it. */
+declare const Calendar: CalendarEditor & CalendarLister;

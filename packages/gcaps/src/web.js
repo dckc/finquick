@@ -47,7 +47,8 @@ function invoke(s, method, args, io) {
 
 /**
  * The capability table over the spreadsheet where mint was (script
- * property spreadsheet): Webkeys rows, for mail. Private (its name ends
+ * property spreadsheet): Webkeys rows for mail, Calendars rows for
+ * calendars, with what each kind's webkeys reach. Private (its name ends
  * in _), so google.script.run can't call it.
  *
  * @param {object} io
@@ -57,6 +58,10 @@ function invoke(s, method, args, io) {
  * @param {GoogleAppsScript.Properties.Properties} [io.props]
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} [io.doc]
  * @param {GmailReader} [io.gmail]
+ * @param {CalendarEditor} [io.calendar]
+ * @param {() => Date} [io.now]
+ * @param {() => string} [io.today] YYYY-MM-DD in the script's time zone
+ * @param {<T>(fn: () => T) => T} [io.withLock] one write at a time
  */
 function webCapTable_({
   utilities = Utilities,
@@ -65,7 +70,20 @@ function webCapTable_({
   props = PropertiesService.getScriptProperties(),
   doc = SpreadsheetApp.openById(props.getProperty('spreadsheet') || ''),
   gmail = Gmail,
+  calendar = Calendar,
+  now = () => new Date(),
+  today = () => utilities.formatDate(now(), Session.getScriptTimeZone(), 'yyyy-MM-dd'),
+  withLock = fn => {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      return fn();
+    } finally {
+      lock.releaseLock();
+    }
+  },
 } = {}) {
+  const powers = { calendar, today, now, withLock, logSheet: doc.getSheetByName(LOG.sheetName) };
   return makeCapTable_({
     digest,
     kinds: [
@@ -73,6 +91,11 @@ function webCapTable_({
         sheetName: WEBKEYS.sheetName,
         sheet: doc.getSheetByName(WEBKEYS.sheetName),
         revive: mailRevive_(query => makeMailQuery_({ gmail, base64 }, query)),
+      },
+      {
+        sheetName: CALENDARS.sheetName,
+        sheet: doc.getSheetByName(CALENDARS.sheetName),
+        revive: calendarRevive_(doc.getSheetByName(CALENDAR_LIST.sheetName), row => makeCalendarCap_(powers, row)),
       },
     ],
   });
