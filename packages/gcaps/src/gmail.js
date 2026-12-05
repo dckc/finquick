@@ -1,8 +1,7 @@
 // @ts-check
 /**
- * @file gmail: the mail kind of gcaps: a webkey sees the threads its row's Gmail query finds. See README.md.
+ * @file The mail kind of grant: the threads its row's Gmail query finds. See CONTRIBUTING.md.
  *
- * Copyright (C) 2026 by Dan Connolly
  * SPDX-License-Identifier: Apache-2.0
  */
 

@@ -2,7 +2,6 @@
 /**
  * A webkey's holder's side: parse a webkey, and call what it designates.
  *
- * Copyright (C) 2026 by Dan Connolly
  * SPDX-License-Identifier: Apache-2.0
  */
 

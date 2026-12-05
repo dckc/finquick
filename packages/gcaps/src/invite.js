@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * @file Guests: a host (this table) shares grants with a guest under names of the host's choosing. An invitation introduces a guest, spent once like an ERTP payment, for a channel key that only the guest's holder keeps.
+ * @file Guests: the host shares grants with a guest by name, and notes each call to the guest's blame (Horton). An invitation, spent once, introduces a guest.
  */
 
 const GUESTS = freeze({ sheetName: 'Guests', hd: freeze(['id', 'guest', 'note', 'created']) });

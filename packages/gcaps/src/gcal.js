@@ -1,8 +1,7 @@
 // @ts-check
 /**
- * @file gcal: the calendar kind of gcaps: a webkey sees one calendar; with write, it reviews and notes projects. See README.md.
+ * @file The calendar kind of grant: one calendar's events; with write, it reviews and notes projects. See CONTRIBUTING.md.
  *
- * Copyright (C) 2026 by Dan Connolly
  * SPDX-License-Identifier: Apache-2.0
  */
 

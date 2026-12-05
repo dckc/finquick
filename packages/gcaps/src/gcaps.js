@@ -1,8 +1,7 @@
 // @ts-check
 /**
- * @file gcaps: webkeys for narrow views of Google data, from Apps Script: the capability table and minter that every kind shares. See README.md.
+ * @file The capability table every kind of grant shares: a webkey reaches invitations and guests, and a guest reaches grants. See CONTRIBUTING.md.
  *
- * Copyright (C) 2026 by Dan Connolly
  * SPDX-License-Identifier: Apache-2.0
  */
 

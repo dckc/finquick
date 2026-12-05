@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * @file An agent as a guest of gcaps hosts: the guest ops of toybox's wallet and Endo's (view, eval, adopt, dismiss, forget, send) over names in the keyring. A name in the keyring is a host, as the agent named it when it accepted the host's invitation; what the host shares has a path under it, as dan/projects (Endo's petname paths, on endo-but-for-bots). The agent holds names, never secrets.
+ * @file An agent as a guest of gcaps hosts: Endo's guest ops over names in the keyring. A name is a host; what it shares is a path under it, as dan/projects.
  */
 import { aboutAmount, aboutGrant, makeCall, parseWebkey } from './webkey.js';
 import { makeKeyring } from './keyring.js';
