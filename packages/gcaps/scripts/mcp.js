@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * @file An MCP server (stdio): the guest ops of toybox's wallet and Endo's, for an agent as a guest of the gcaps holder. The agent holds names; the webkeys stay in the keyring.
+ * @file An MCP server (stdio): the guest ops of toybox's wallet and Endo's, for an agent as a guest of gcaps hosts. The agent holds names; the webkeys stay in the keyring.
  *
  * In Claude Code:
  *   claude mcp add gcaps -- node ~/dmfin/finquick-gcal/packages/gcaps/scripts/mcp.js
@@ -21,7 +21,8 @@ export const TOOLS = freeze([
   {
     name: 'view',
     description:
-      'Your names (each with what it reaches) and your messages. A message from your host may carry an invitation: adopt it to get a name.',
+      'Your names and your messages. A name is a host; under it, what the host shares with you, as host/name (dan/projects). ' +
+      'A message may carry an invitation: adopt it to become a guest of its host.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -29,7 +30,7 @@ export const TOOLS = freeze([
     description:
       "Evaluate source with your names in scope, as Endo's evaluate does: codeNames[i] in the source stands for petNames[i]. " +
       'For now the source is one call, E(name).method(args), args as JSON: ' +
-      'source "E(p).list({\\"search\\": \\"roof\\"})", codeNames ["p"], petNames ["projects"]. ' +
+      'source "E(p).list({\\"search\\": \\"roof\\"})", codeNames ["p"], petNames ["dan/projects"]. ' +
       'Ask what a name offers: E(p).__getMethodNames__(). ' +
       'A calendar: list({search, from, through}), get(id); with write, review(id, {week, priority}) and note(id, text). ' +
       'Mail: threads(refine), raw(id).',
@@ -38,14 +39,14 @@ export const TOOLS = freeze([
       properties: {
         source: { type: 'string' },
         codeNames: { type: 'array', items: { type: 'string' } },
-        petNames: { type: 'array', items: { type: 'string' }, description: 'your names, one for each code name' },
+        petNames: { type: 'array', items: { type: 'string' }, description: 'your names or paths (host/name), one for each code name' },
       },
       required: ['source', 'codeNames', 'petNames'],
     },
   },
   {
     name: 'adopt',
-    description: 'Accept the invitation a message carries, and keep what it grants under a name of your choosing.',
+    description: 'Accept the invitation a message carries: you become the guest of its host, and petName is your name for the host.',
     inputSchema: {
       type: 'object',
       properties: { number, edgeName: { type: 'string', enum: ['invitation'] }, petName: { type: 'string' } },
@@ -59,15 +60,15 @@ export const TOOLS = freeze([
   },
   {
     name: 'forget',
-    description: 'Drop one of your names. What it granted stays until its owner revokes it.',
+    description: 'Drop one of your hosts. What it shared stays until it revokes it; a host/name is the host\'s to revoke.',
     inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
   },
   {
     name: 'send',
-    description: 'A message to your host, in words: to ask for something you need, say what and why.',
+    description: 'A message to one of your hosts, in words: to ask for something you need, say what and why.',
     inputSchema: {
       type: 'object',
-      properties: { to: { type: 'string', enum: ['host'] }, strings: { type: 'array', items: { type: 'string' } } },
+      properties: { to: { type: 'string', description: 'one of your hosts' }, strings: { type: 'array', items: { type: 'string' } } },
       required: ['to', 'strings'],
     },
   },
@@ -101,7 +102,7 @@ export const serve = async ({ lines, write, tools }) => {
       answer({
         protocolVersion: params.protocolVersion || '2025-06-18',
         capabilities: { tools: {} },
-        serverInfo: { name: 'gcaps', version: '0.2.0' },
+        serverInfo: { name: 'gcaps', version: '0.3.0' },
       });
     } else if (method === 'ping') {
       answer({});

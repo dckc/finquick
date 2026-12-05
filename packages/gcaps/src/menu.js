@@ -7,7 +7,7 @@
  */
 function onOpen(_e, { ui = SpreadsheetApp.getUi() } = {}) {
   ui.createMenu('Webkeys')
-    .addItem('Invite a holder to the selected row', 'inviteSelectedRow')
+    .addItem('Share the selected row with a guest', 'shareSelectedRow')
     .addItem('Mint webkey for selected row', 'mintSelectedRow')
     .addItem('Set up Calendars sheet', 'setupCalendars')
     .addToUi();
@@ -57,11 +57,11 @@ function mintSelectedRow(_nonce, {
 }
 
 /**
- * Invite a holder (an agent's holder, say) to the selected row of the
- * Webkeys or Calendars sheet: a one-time invitation, to copy or download,
- * never shown. Its holder spends it for a session of their own, which
- * the Sessions sheet lists. A row without an id gets one, with no
- * webkey of its own.
+ * Share the selected row of the Webkeys or Calendars sheet with a guest
+ * (an agent's holder, say), under a name the guest sees it as. A guest
+ * who hasn't accepted yet gets an invitation, to copy or download, never
+ * shown; one who has sees the new name in their list. A row without an
+ * id gets one, with no webkey of its own.
  *
  * @param {unknown} _nonce
  * @param {object} io
@@ -75,7 +75,7 @@ function mintSelectedRow(_nonce, {
  * @param {string | null} [io.webAppUrl] as for mintSelectedRow
  * @param {GoogleAppsScript.HTML.HtmlService} [io.html]
  */
-function inviteSelectedRow(_nonce, {
+function shareSelectedRow(_nonce, {
   ui = SpreadsheetApp.getUi(),
   doc = SpreadsheetApp.getActive(),
   utilities = Utilities,
@@ -91,24 +91,42 @@ function inviteSelectedRow(_nonce, {
   const { sheet, sheetName, rowNum, prepare } = selectedGrant_(doc);
   /** @param {string} question */
   const ask = question => {
-    const it = ui.prompt('Invite', question, ui.ButtonSet.OK_CANCEL);
+    const it = ui.prompt('Share', question, ui.ButtonSet.OK_CANCEL);
     return it.getSelectedButton() === ui.Button.OK ? it.getResponseText().trim() : null;
   };
-  const holder = ask('Who is it for? (a name, for the Sessions sheet)');
-  if (!holder) return;
-  const daysText = ask('Session lifetime in days (blank: until revoked)');
+  const guest = ask('With which guest? (a name: lowercase letters, digits, -)');
+  if (!guest) return;
+  const name = ask(`What does ${guest} see it as? (a name, such as projects)`);
+  if (!name) return;
+  const daysText = ask('For how many days? (blank: until revoked)');
   if (daysText === null) return;
   const days = daysOf_(daysText);
-  for (const { sheetName: name, hd } of [INVITATIONS, SESSIONS]) {
-    if (!doc.getSheetByName(name)) doc.insertSheet(name).appendRow([...hd]);
+  for (const { sheetName: s, hd } of [GUESTS, SHARES, INVITATIONS]) {
+    if (!doc.getSheetByName(s)) doc.insertSheet(s).appendRow([...hd]);
   }
-  const invitations = doc.getSheetByName(INVITATIONS.sheetName);
-  if (!invitations) throw Error(`no ${INVITATIONS.sheetName} sheet`);
+  /** @param {string} s */
+  const rowsSheet = s => {
+    const it = doc.getSheetByName(s);
+    if (!it) throw Error(`no ${s} sheet`);
+    return it;
+  };
   props.setProperty('spreadsheet', doc.getId());
   const grant = makeMinter_({ sheet, sheetName, digest, random, now, prepare }).grantId(rowNum);
   const { rows, col } = readTable_(sheet, sheetName);
   const note = String(rows[rowNum - 2][col('note')]);
-  const { swiss } = makeInviter_({ sheet: invitations, digest, random, now }).invite({ grant, holder, days, note });
+  const host = makeHost_({
+    guests: rowsSheet(GUESTS.sheetName),
+    shares: rowsSheet(SHARES.sheetName),
+    invitations: rowsSheet(INVITATIONS.sheetName),
+    digest,
+    random,
+    now,
+  });
+  const { accepted, swiss } = host.share({ guest, name, grant, days, note });
+  if (accepted || !swiss) {
+    ui.alert(`Shared: ${guest} sees it as ${name}.`);
+    return;
+  }
   showSecret_({ ui, html, digest, webAppUrl, swiss, what: 'invitation' });
 }
 

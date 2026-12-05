@@ -38,10 +38,12 @@ Who holds what:
 - **A calendar webkey's holder** can list and get its calendar's events,
   narrowed by search and date; and, if its row allows, review and note
   them. Nothing else: not other calendars, not the list of them.
-- **An invitation's holder** can see what it's for, and spend it, once,
-  for a session. It reaches nothing else.
-- **A session's holder** has what its grant row has, until the session
-  expires, or the grant's id is cleared.
+- **An invitation's holder** can see who it's for and what's shared
+  with them, and spend it, once, to become that guest. It reaches
+  nothing else.
+- **A guest** (whoever holds its channel key) can list what's shared
+  with it, by name, and use each, until the share expires or the
+  owner clears it, its grant's id, or the guest's id.
 
 ## Set up
 
@@ -163,72 +165,77 @@ node scripts/gcal.js KEY review EVENT_ID 2026-12-13 High
 node scripts/gcal.js KEY note EVENT_ID 'called the adjuster'
 ```
 
-## Invitations
+## Guests
 
-A webkey goes wherever it's copied, and works until revoked. An
-**invitation** is spent once, so a copy left behind after it's
-spent is harmless. Its holder (an agent's holder, say: the program that
-keeps secrets so the agent needn't) spends it for a **session**, whose
-key goes only to them.
+A webkey goes wherever it's copied, and works until revoked. So
+rather than copy a grant's webkey to an agent, share the grant with a
+**guest**, by a name of your choosing; this spreadsheet is the guest's
+**host**. A guest accepts an **invitation**, once, for a channel key
+that only its holder keeps (an agent's holder, say: the program that
+keeps secrets so the agent needn't). Through the channel, the guest
+reaches what's shared with it by path: `["projects"]`.
 
-1. Select a row of Webkeys or Calendars, and pick **Webkeys > Invite a
-   holder to the selected row**. Name the holder, and give the session
-   a lifetime in days, or none. Copy or Download the invitation; it
-   isn't shown.
-2. The holder runs `make accept NAME=projects-ro` and pastes it. They
-   see what it's for (calendar or query, read or write, days) and
-   answer. On a yes, it's claimed (swapped for a fresh one, so whoever
-   passed it along can't spend it too), then accepted; the session's
-   webkey goes into the keyring (the XDG Secret Service, as
-   `service gcaps petname projects-ro`), and works as the grant row's
-   webkey would. No file, nothing on screen. `make keys` lists the
-   keyring's gcaps names, and what each is for; `make import NAME=…
-   KEY=FILE` moves a webkey file into the keyring, after which the
-   file can go.
+1. Select a row of Webkeys or Calendars, and pick **Webkeys > Share the
+   selected row with a guest**. Name the guest (`claude`), the name it
+   will see the row as (`projects`), and how many days, or none. If the
+   guest has accepted already, that's all: it sees the new name at
+   once. If not, you get an invitation: Copy or Download it; it isn't
+   shown.
+2. The holder runs `make give` and pastes it; see below.
 
-The **Invitations** sheet keeps each invitation's grant, holder, and
-when it was spent; the **Sessions** sheet, each session's grant,
-holder, and expiry. Clearing a session's id ends it; clearing the grant
-row's id ends its sessions and invitations too. The Log names a
-session's writes by the session's id.
+The **Guests** sheet has a row for each guest: its channel key's id,
+once it accepts. The **Shares** sheet has a row for each name a guest
+sees: the grant it names, and when it expires. The **Invitations**
+sheet keeps each invitation's guest, the one it was claimed from
+(`parent`), and when it was spent. Clearing a share's row ends that
+share; clearing a grant row's id ends all its shares; clearing a
+guest's id ends the guest. The Log names a guest's writes by its
+channel key's id.
 
 An invitation answers as ERTP does for a payment: `getAmountOf()`,
-`claim()`, and `accept()`, the last two spending it. See `src/invite.js`.
+`claim()`, and `accept()`, the last two spending it. A channel answers
+`list()`, and a path's names are looked up in it. See `src/invite.js`.
 
 ## An agent as a guest: the MCP server
 
 `scripts/mcp.js` is an MCP server (stdio) that makes an agent a guest
-of the holder, with the guest ops of toybox's wallet. The agent holds
-names; the webkeys stay in the keyring:
+of its hosts, with the guest ops of toybox's wallet and Endo's. The
+agent holds names; the webkeys stay in the keyring (the XDG Secret
+Service, `service gcaps`):
 
 ```
 claude mcp add gcaps -- node ~/dmfin/finquick-gcal/packages/gcaps/scripts/mcp.js
 ```
 
-- **view**: your names, each with what it reaches, and your messages.
+- **view**: your names and your messages. A name is a host; under it,
+  what the host shares with you now, as `dan/projects` (Endo's
+  petname paths, as on endo-but-for-bots).
 - **eval**(source, codeNames, petNames): as Endo's evaluate, with
-  `codeNames[i]` in the source standing for `petNames[i]`. For now the
-  source is one call, `E(p).list({"search": "roof"})`, args as JSON;
-  it's taken apart, not evaluated. `E(p).__getMethodNames__()` says
-  what a name offers.
+  `codeNames[i]` in the source standing for `petNames[i]`, a name or a
+  path. For now the source is one call, `E(p).list({"search": "roof"})`,
+  args as JSON; it's taken apart, not evaluated.
+  `E(p).__getMethodNames__()` says what a name offers.
 - **adopt**(number, petName): accept the invitation a message carries,
-  and keep what it grants under a name.
-- **dismiss**(number), **forget**(name): drop a message, or a name.
-  Forgetting doesn't revoke; only the grant's owner can.
-- **send**(to: host, strings): ask for something, in words. It goes to
-  `~/.local/state/gcaps/outbox.jsonl` for now.
+  becoming its host's guest; petName is your name for the host.
+- **dismiss**(number), **forget**(name): drop a message, or a host.
+  Forgetting doesn't revoke; a name under a host is the host's to
+  revoke.
+- **send**(to, strings): ask a host for something, in words. It goes
+  to `~/.local/state/gcaps/outbox.jsonl` for now.
 
-To give the agent a grant: invite a holder to a row, then `make give`
-and paste the invitation. It's claimed at once, so the pasted copy
-(in a clipboard's history, say) stops working; if someone spent it
-first, `give` says so. The fresh one waits in the agent's inbox (the
-keyring, `service gcaps-inbox`) as a message saying what it's for; the
-agent adopts it, or dismisses it.
+To give the agent an invitation: `make give`, and paste it. It's
+claimed at once, so the pasted copy (in a clipboard's history, say)
+stops working; if someone spent it first, `give` says so. The fresh
+one waits in the agent's inbox (the keyring, `service gcaps-inbox`) as
+a message saying what it's for; the agent adopts it, or dismisses it.
+`make keys` lists the keyring's names, and what each is for; `make
+import NAME=… KEY=FILE` moves a webkey file into the keyring, after
+which the file can go.
 
 An agent with a shell as you can still run `secret-tool lookup` itself:
 this keeps secrets off the easy path, but doesn't confine the agent.
 
 ## Test
 
-`make test` runs the stories (mail, a weekly review, invitations, and
-the MCP server) with node's test runner; `make typecheck` checks `src/`.
+`make test` runs the stories (mail, a weekly review, guests and
+invitations, and the MCP server) with node's test runner; `make typecheck` checks `src/`.

@@ -1,44 +1,26 @@
 // mcp.test.js -- run with: make test
-// An agent as a guest of the gcaps holder: Dan gives it an invitation;
-// it sees what it's for, adopts it under a name, calls what that name
-// designates, asks for more in words, and forgets the name. It never
-// sees a secret.
+// An agent as a guest, over MCP: its holder gives it Dan's invitation;
+// it sees what it's for, adopts it, naming Dan as its host, calls what
+// Dan shares by path (dan/projects), asks for more in words, and
+// forgets the host. It never sees a secret.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeKeyring } from '../scripts/keyring.js';
 import { makeGuest, parseCall } from '../scripts/guest.js';
 import { give } from '../scripts/give.js';
 import { serve, TOOLS } from '../scripts/mcp.js';
+import { fakeSecretTool } from './fake-secret-tool.js';
 
 const base = 'https://script.google.com/macros/s/DEPLOY/exec';
 
-/** secret-tool over a map, items by service and petname, as the real one answers: secrets and all */
-const fakeSecretTool = items => async (args, input) => {
-  const [cmd] = args;
-  const attrs = args.filter(a => !a.startsWith('--')).slice(1);
-  const at = Object.fromEntries([[attrs[0], attrs[1]], [attrs[2], attrs[3]]]);
-  const key = `${at.service}/${at.petname}`;
-  if (cmd === 'lookup') return items.has(key) ? { code: 0, stdout: `${items.get(key).secret}\n` } : { code: 1, stdout: '' };
-  if (cmd === 'store') {
-    items.set(key, { label: args[1].replace(/^--label=/, ''), secret: input });
-    return { code: 0, stdout: '' };
-  }
-  if (cmd === 'clear') return { code: items.delete(key) ? 0 : 1, stdout: '' };
-  if (cmd === 'search') {
-    const blocks = [...items.entries()]
-      .filter(([k]) => k.startsWith(`${args[3]}/`))
-      .map(([, it], i) => `[/${i}]\nlabel = ${it.label}\nsecret = ${it.secret}\n`);
-    return { code: blocks.length ? 0 : 1, stdout: blocks.join('') };
-  }
-  throw Error(`unexpected: ${args}`);
-};
-
-/** the gcaps web app, as far as this story needs: one invitation, then a session */
+/** the gcaps web app, as far as this story needs: one invitation, then a channel to a host */
 const fakeGcaps = () => {
   const spent = new Set();
-  const amount = {
-    brand: 'gcaps invitation',
-    value: [{ grant: { kind: 'calendar', calendar: 'Projects', projectsStyle: true, write: false }, holder: 'claude', days: 7, note: '' }],
+  const READ = { kind: 'calendar', calendar: 'Projects', projectsStyle: true, write: false };
+  const amount = { brand: 'gcaps invitation', value: [{ guest: 'claude', shares: [{ name: 'projects', grant: READ }] }] };
+  const projects = {
+    list: refine => ({ events: [{ id: 'p1', title: 'Roof balance' }], refine }),
+    get: id => ({ id, title: 'Roof balance' }),
   };
   const objects = {
     inv1: () => ({
@@ -47,33 +29,38 @@ const fakeGcaps = () => {
     }),
     inv2: () => ({
       getAmountOf: () => amount,
-      accept: () => (spent.add('inv2'), { s: 'sess1', expires: '2026-12-11T18:00:00.000Z' }),
+      accept: () => (spent.add('inv2'), { s: 'chan1', guest: 'claude' }),
     }),
-    sess1: () => ({
-      list: refine => ({ events: [{ id: 'p1', title: 'Roof balance' }], refine }),
-      get: id => ({ id, title: 'Roof balance' }),
+    chan1: () => ({
+      list: () => [{ name: 'projects', grant: READ }],
+      lookup: name => {
+        if (name !== 'projects') throw Error(`no such name: ${name}`);
+        return projects;
+      },
     }),
   };
   const posts = [];
   const fetch = async (url, { body }) => {
     assert.equal(url, base);
-    const { s, method, args } = JSON.parse(body);
-    posts.push(method);
+    const { s, path = [], method, args } = JSON.parse(body);
+    posts.push([...path, method].join('.'));
     let reply;
-    if (spent.has(s)) reply = { error: 'invitation spent' };
-    else if (!objects[s]) reply = { error: 'no such webkey' };
-    else {
-      const obj = objects[s]();
+    try {
+      if (spent.has(s)) throw Error('invitation spent');
+      if (!objects[s]) throw Error('no such webkey');
+      const obj = path.reduce((o, name) => o.lookup(name), objects[s]());
       if (method === '__getMethodNames__') reply = { ok: Object.keys(obj).sort() };
-      else if (!Object.hasOwn(obj, method)) reply = { error: `no such method: ${method}` };
+      else if (!Object.hasOwn(obj, method)) throw Error(`no such method: ${method}`);
       else reply = { ok: obj[method](...args) };
+    } catch (e) {
+      reply = { error: e.message };
     }
     return { ok: true, json: async () => JSON.parse(JSON.stringify(reply)) };
   };
   return { fetch, posts };
 };
 
-const SECRETS = ['inv1', 'inv2', 'sess1'];
+const SECRETS = ['inv1', 'inv2', 'chan1'];
 
 test('an agent as a guest', async t => {
   const story = () => {
@@ -100,7 +87,7 @@ test('an agent as a guest', async t => {
     return { items, inbox, names, posts, sent, mcp };
   };
 
-  await t.test('given an invitation, the agent adopts it, and calls what it names', async () => {
+  await t.test('given an invitation, the agent adopts its host, and calls what the host shares', async () => {
     const { items, inbox, posts, mcp } = story();
     const gcaps = fakeGcaps();
     const { number } = await give(`${base}#s=inv1`, { inbox, fetch: gcaps.fetch });
@@ -109,23 +96,30 @@ test('an agent as a guest', async t => {
     assert.deepEqual(gcaps.posts, ['getAmountOf', 'claim']);
     assert.equal(items.get('gcaps-inbox/m1').secret, `${base}#s=inv2`);
     await assert.rejects(give(`${base}#s=inv1`, { inbox, fetch: gcaps.fetch }), /invitation spent/);
+    const about = 'as claude: projects (calendar Projects, read, projects style)';
     const [view1, adopted, view2, methods, listed] = await mcp([
       ['view', {}],
-      ['adopt', { number: 1, petName: 'projects' }],
+      ['adopt', { number: 1, petName: 'dan' }],
       ['view', {}],
-      ['eval', { source: 'E(p).__getMethodNames__()', codeNames: ['p'], petNames: ['projects'] }],
-      ['eval', { source: 'await E(p).list({"search": "roof"})', codeNames: ['p'], petNames: ['projects'] }],
+      ['eval', { source: 'E(p).__getMethodNames__()', codeNames: ['p'], petNames: ['dan/projects'] }],
+      ['eval', { source: 'await E(p).list({"search": "roof"})', codeNames: ['p'], petNames: ['dan/projects'] }],
     ]);
     assert.deepEqual(view1.it, {
       names: [],
-      messages: [{ number: 1, from: 'host', strings: ['calendar Projects, read, projects style; for claude, 7 days'], edgeNames: ['invitation'] }],
+      messages: [{ number: 1, from: 'host', strings: [about], edgeNames: ['invitation'] }],
     });
-    assert.deepEqual(adopted.it, { adopted: 'projects', about: 'calendar Projects, read, projects style; for claude, 7 days' });
-    assert.deepEqual(view2.it, { names: [{ name: 'projects', about: 'calendar Projects, read, projects style; for claude, 7 days' }], messages: [] });
+    assert.deepEqual(adopted.it, { adopted: 'dan', about: "host; you're claude", shares: about });
+    assert.deepEqual(view2.it, {
+      names: [
+        { name: 'dan', about: "host; you're claude" },
+        { name: 'dan/projects', about: 'calendar Projects, read, projects style' },
+      ],
+      messages: [],
+    });
     assert.deepEqual(methods.it, ['get', 'list']);
     assert.deepEqual(listed.it, { events: [{ id: 'p1', title: 'Roof balance' }], refine: { search: 'roof' } });
-    assert.deepEqual(posts, ['getAmountOf', 'accept', '__getMethodNames__', 'list']);
-    assert.equal(items.get('gcaps/projects').secret, `${base}#s=sess1`);
+    assert.deepEqual(posts, ['getAmountOf', 'accept', 'list', 'projects.__getMethodNames__', 'projects.list']);
+    assert.equal(items.get('gcaps/dan').secret, `${base}#s=chan1`);
     assert.equal(items.has('gcaps-inbox/m1'), false);
   });
 
@@ -134,18 +128,19 @@ test('an agent as a guest', async t => {
     await give(`${base}#s=inv1`, { inbox, fetch: fakeGcaps().fetch });
     const answers = await mcp([
       ['eval', { source: 'E(p).list()', codeNames: ['p'], petNames: ['nonesuch'] }],
-      ['adopt', { number: 2, petName: 'projects' }],
-      ['adopt', { number: 1, edgeName: 'other', petName: 'projects' }],
-      ['adopt', { number: 1, petName: 'projects' }],
-      ['eval', { source: 'E(p).review("p1", {"week": "2026-12-13", "priority": "High"})', codeNames: ['p'], petNames: ['projects'] }],
-      ['eval', { source: 'E(q).list()', codeNames: ['p'], petNames: ['projects'] }],
-      ['adopt', { number: 1, petName: 'projects' }],
+      ['adopt', { number: 2, petName: 'dan' }],
+      ['adopt', { number: 1, edgeName: 'other', petName: 'dan' }],
+      ['adopt', { number: 1, petName: 'dan' }],
+      ['eval', { source: 'E(p).review("p1", {"week": "2026-12-13", "priority": "High"})', codeNames: ['p'], petNames: ['dan/projects'] }],
+      ['eval', { source: 'E(q).list()', codeNames: ['p'], petNames: ['dan/projects'] }],
+      ['adopt', { number: 1, petName: 'dan' }],
       ['forget', { name: 'nonesuch' }],
       ['toString', {}],
+      ['eval', { source: 'E(p).list()', codeNames: ['p'], petNames: ['dan/mail'] }],
     ]);
     assert.deepEqual(
       answers.map(a => a.error),
-      [true, true, true, false, true, true, true, true, true],
+      [true, true, true, false, true, true, true, true, true, true],
     );
     assert.match(answers[0].it, /no such name: nonesuch/);
     assert.match(answers[1].it, /no such name: m2/);
@@ -154,6 +149,7 @@ test('an agent as a guest', async t => {
     assert.match(answers[5].it, /q is not in codeNames/);
     assert.match(answers[6].it, /taken/);
     assert.match(answers[8].it, /no such tool: toString/);
+    assert.match(answers[9].it, /no such name: mail/);
   });
 
   await t.test('an invitation that is spent or revoked is not given', async () => {
@@ -166,21 +162,22 @@ test('an agent as a guest', async t => {
   await t.test('dismiss, forget, and send', async () => {
     const { inbox, sent, items, mcp } = story();
     await give(`${base}#s=inv1`, { inbox, fetch: fakeGcaps().fetch });
+    items.set('gcaps/dan', { label: "gcaps dan: host; you're claude", secret: `${base}#s=chan1` });
     const answers = await mcp([
-      ['send', { to: 'host', strings: ['May I review projects too, not just read them?'] }],
+      ['send', { to: 'dan', strings: ['May I review projects too, not just read them?'] }],
       ['send', { to: 'fred', strings: ['hi'] }],
-      ['send', { to: 'host', strings: ['here is'], petNames: ['projects'] }],
+      ['send', { to: 'dan', strings: ['here is'], petNames: ['dan/projects'] }],
       ['dismiss', { number: 1 }],
+      ['forget', { name: 'dan/projects' }],
+      ['forget', { name: 'dan' }],
       ['view', {}],
     ]);
-    assert.deepEqual(sent, [{ to: 'host', strings: ['May I review projects too, not just read them?'] }]);
-    assert.match(answers[1].it, /you know only your host/);
+    assert.deepEqual(sent, [{ to: 'dan', strings: ['May I review projects too, not just read them?'] }]);
+    assert.match(answers[1].it, /not one of your hosts \(dan\)/);
     assert.match(answers[2].it, /names can't go to the host yet/);
-    assert.deepEqual(answers[4].it, { names: [], messages: [] });
-    items.set('gcaps/old', { label: 'gcaps old: x', secret: `${base}#s=sess1` });
-    const [forgot, view] = await mcp([['forget', { name: 'old' }], ['view', {}]]);
-    assert.deepEqual(forgot.it, { forgot: 'old' });
-    assert.deepEqual(view.it.names, []);
+    assert.match(answers[4].it, /ask the host to revoke it, or forget dan/);
+    assert.deepEqual(answers[5].it, { forgot: 'dan' });
+    assert.deepEqual(answers[6].it, { names: [], messages: [] });
   });
 });
 

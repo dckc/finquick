@@ -49,12 +49,11 @@ test('keyring', async t => {
 
 test('a keyring label says what an invitation was for', () => {
   const calendar = { kind: 'calendar', calendar: 'Projects', projectsStyle: true, write: false };
+  const mail = { kind: 'mail', query: 'label:roof' };
+  const amount = shares => ({ value: [{ guest: 'claude', shares }] });
   assert.equal(
-    aboutAmount({ value: [{ grant: calendar, holder: 'claude', days: 7 }] }),
-    'calendar Projects, read, projects style; for claude, 7 days',
+    aboutAmount(amount([{ name: 'projects', grant: calendar }, { name: 'roof', grant: mail }])),
+    'as claude: projects (calendar Projects, read, projects style), roof (mail label:roof)',
   );
-  assert.equal(
-    aboutAmount({ value: [{ grant: { kind: 'mail', query: 'label:roof' }, holder: 'claude', days: null }] }),
-    'mail label:roof; for claude',
-  );
+  assert.equal(aboutAmount(amount([])), 'as claude: nothing yet');
 });

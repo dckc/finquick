@@ -1,15 +1,19 @@
 // invite.test.js -- run with: make test
-// The story from invite.js: Dan invites an agent's holder to his Projects
-// calendar; the holder claims the invitation, accepts it for a session,
-// and the agent works through that session until it expires, or Dan
-// revokes the grant.
+// The story from invite.js: Dan shares his Projects calendar with a
+// guest, claude, as "projects"; claude's holder gets an invitation, and
+// on accepting it, a channel to Dan. Through it, claude reaches what Dan
+// shares by path (["projects"]), until the share expires, or Dan revokes
+// the grant, the share, or the guest.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import vm from 'node:vm';
 import { loadSrc } from './load.js';
-import { acceptInvitation } from '../scripts/webkey.js';
+import { makeKeyring } from '../scripts/keyring.js';
+import { makeGuest } from '../scripts/guest.js';
+import { give } from '../scripts/give.js';
+import { fakeSecretTool } from './fake-secret-tool.js';
 
 const plain = x => JSON.parse(JSON.stringify(x));
 const sha256 = s => createHash('sha256').update(s).digest('hex');
@@ -35,10 +39,13 @@ const fakeCalendar = calls => ({
   },
 });
 
-test('invitations and sessions', async t => {
+const READ_ONLY = { kind: 'calendar', calendar: 'Projects', projectsStyle: true, write: false };
+const WRITE = { ...READ_ONLY, write: true };
+
+test('guests, shares, and invitations', async t => {
   const names = [
-    'makeCapTable_', 'makeMinter_', 'makeInviter_', 'invitationRowType_', 'sessionRowType_', 'invoke_', 'daysOf_',
-    'calendarPrepare_', 'calendarRevive_', 'calendarDescribe_', 'makeCalendarCap_', 'INVITATIONS', 'SESSIONS',
+    'makeCapTable_', 'makeMinter_', 'makeHost_', 'invitationRowType_', 'guestRowType_', 'invoke_', 'resolve_', 'daysOf_',
+    'calendarPrepare_', 'calendarRevive_', 'calendarDescribe_', 'makeCalendarCap_', 'INVITATIONS', 'GUESTS', 'SHARES',
   ];
   const src = await loadSrc({ readFile, readdir, vm }, names);
 
@@ -50,7 +57,8 @@ test('invitations and sessions', async t => {
     ];
     const list = [['name', 'id'], ['Projects', 'proj@group']];
     const invitations = [[...src.INVITATIONS.hd]];
-    const sessions = [[...src.SESSIONS.hd]];
+    const guests = [[...src.GUESTS.hd]];
+    const shares = [[...src.SHARES.hd]];
     const log = [];
     const calls = [];
     const locks = [];
@@ -71,6 +79,7 @@ test('invitations and sessions', async t => {
       withLock,
       logSheet: { appendRow: row => log.push(row) },
     };
+    const sheets = { invitations: sheetOf(invitations), guests: sheetOf(guests), shares: sheetOf(shares) };
     const table = src.makeCapTable_({
       digest,
       sheets: [
@@ -84,17 +93,10 @@ test('invitations and sessions', async t => {
         },
         {
           sheetName: 'Invitations',
-          sheet: sheetOf(invitations),
-          rowType: src.invitationRowType_({
-            invitations: sheetOf(invitations),
-            sessions: sheetOf(sessions),
-            digest,
-            random,
-            now,
-            withLock,
-          }),
+          sheet: sheets.invitations,
+          rowType: src.invitationRowType_({ ...sheets, digest, random, now, withLock }),
         },
-        { sheetName: 'Sessions', sheet: sheetOf(sessions), rowType: src.sessionRowType_({ now }) },
+        { sheetName: 'Guests', sheet: sheets.guests, rowType: src.guestRowType_({ shares: sheets.shares, now }) },
       ],
     });
     const minter = src.makeMinter_({
@@ -105,129 +107,184 @@ test('invitations and sessions', async t => {
       now,
       prepare: src.calendarPrepare_(listSheet),
     });
-    const inviter = src.makeInviter_({ sheet: sheetOf(invitations), digest, random, now });
-    const invite = (rowNum, holder, days = null) =>
-      inviter.invite({ grant: minter.grantId(rowNum), holder, days, note: calendars[rowNum - 1][4] }).swiss;
-    // E(s).method(...args), as doPost does it; and fetch, as doPost answers it
-    const E = s => new Proxy({}, { get: (_t, method) => (...args) => plain(src.invoke_(table.lookup(s), method, plain(args))) });
+    const host = src.makeHost_({ ...sheets, digest, random, now });
+    /** Dan, at the menu: share a Calendars row with a guest, as a name */
+    const share = (rowNum, guest, name, days = null) =>
+      host.share({ guest, name, grant: minter.grantId(rowNum), days, note: calendars[rowNum - 1][4] });
+    // E(s, path).method(...args), as doPost does it; and fetch, as doPost answers it
+    const E = (s, path) =>
+      new Proxy({}, { get: (_t, method) => (...args) => plain(src.invoke_(src.resolve_(table.lookup(s), path), method, plain(args))) });
     const fetch = async (url, { body }) => {
       assert.equal(url, base);
-      const { s, method, args } = JSON.parse(body);
+      const { s, path, method, args } = JSON.parse(body);
       let reply;
       try {
-        reply = { ok: E(s)[method](...args) };
+        reply = { ok: E(s, path)[method](...args) };
       } catch (e) {
         reply = { error: e.message };
       }
       return { ok: true, json: async () => plain(reply) };
     };
     const advance = days => (clock = new Date(clock.getTime() + days * 864e5));
-    return { calendars, invitations, sessions, log, calls, locks, invite, E, fetch, advance };
+    return { calendars, invitations, guests, shares, log, calls, locks, share, E, fetch, advance };
   };
 
-  await t.test('an invitation reaches nothing; its holder sees what it is for', () => {
-    const { calendars, invitations, invite, E } = story();
-    const inv = invite(3, 'claude', 7);
-    // the grant row got an id (and its calendarId); the menu shows no
-    // webkey for it, and a second invitation to it reuses the id
+  await t.test('an invitation reaches nothing; its holder sees who they would be, and what is shared', () => {
+    const { calendars, invitations, guests, shares, share, E } = story();
+    const { accepted, swiss: inv } = share(3, 'claude', 'projects', 7);
+    assert.equal(accepted, false);
+    // the grant row got an id (and its calendarId); sharing it again reuses the id
     assert.equal(calendars[2][0], sha256('swiss1'));
     assert.equal(calendars[2][6], 'proj@group');
-    invite(3, 'fred');
-    assert.equal(invitations[2][1], sha256('swiss1'));
-    assert.deepEqual(invitations[1].slice(0, 5), [sha256(inv), sha256('swiss1'), 'claude', 7, 'read only']);
+    assert.deepEqual(plain(shares.slice(1)), [
+      ['claude', 'projects', sha256('swiss1'), '2026-12-11T18:00:00.000Z', 'read only', '2026-12-04T18:00:00.000Z'],
+    ]);
+    assert.deepEqual(plain(guests.slice(1)), [['', 'claude', 'read only', '2026-12-04T18:00:00.000Z']]);
+    assert.deepEqual(invitations[1].slice(0, 3), [sha256(inv), 'claude', '']);
     assert.deepEqual(E(inv).getAmountOf(), {
       brand: 'gcaps invitation',
-      value: [
-        {
-          grant: { kind: 'calendar', calendar: 'Projects', projectsStyle: true, write: false },
-          holder: 'claude',
-          days: 7,
-          note: 'read only',
-        },
-      ],
+      value: [{ guest: 'claude', shares: [{ name: 'projects', grant: READ_ONLY }] }],
     });
     assert.throws(() => E(inv).list(), /no such method: list/);
+    assert.throws(() => E(inv, ['projects']).list(), /projects: nothing to look it up in/);
   });
 
-  await t.test('claim, then accept: a session, and two spent invitations', async () => {
-    const { invitations, sessions, calls, locks, invite, E, fetch } = story();
-    const inv = invite(3, 'claude', 7);
-    const seen = [];
-    const confirm = async amount => {
-      seen.push(amount);
-      return true;
-    };
-    const { session, expires, amount } = await acceptInvitation(`${base}#s=${inv}`, { fetch, confirm });
-    assert.equal(seen.length, 1);
-    assert.equal(amount.value[0].holder, 'claude');
-    assert.equal(expires, '2026-12-11T18:00:00.000Z');
-    assert.equal(invitations.length, 3);
-    assert.match(String(invitations[1][6]), /^claimed 2026-12-04/);
-    assert.match(String(invitations[2][6]), /^accepted 2026-12-04/);
-    const key = session.split('#s=')[1];
-    assert.deepEqual(plain(sessions.slice(1)), [
-      [sha256(key), invitations[1][1], 'claude', '2026-12-11T18:00:00.000Z', '2026-12-04T18:00:00.000Z'],
-    ]);
-    assert.equal(locks.length, 2, 'claim and accept each spend under the lock');
-    // the session reads the calendar; it's read-only
-    assert.equal(E(key).list().events[0].title, 'Roof balance');
-    assert.deepEqual(calls, ['list proj@group']);
-    assert.throws(() => E(key).review('p1', { week: '2026-12-13', priority: 'High' }), /no such method: review/);
-    // spent: the first invitation, and the claimed one
+  await t.test('claim, then accept: a channel, and two spent invitations', () => {
+    const { invitations, guests, calls, locks, share, E } = story();
+    const { swiss: inv } = share(3, 'claude', 'projects', 7);
+    const { s: claimed } = E(inv).claim();
+    assert.deepEqual(invitations[2].slice(0, 3), [sha256(claimed), 'claude', sha256(inv)], 'the claimed one is its child');
     assert.throws(() => E(inv).getAmountOf(), /invitation spent/);
-    const claimed = invitations[2][0];
-    assert.equal(claimed, sha256('swiss3'));
-    assert.throws(() => E('swiss3').accept(), /invitation spent/);
+    const { s: key, guest } = E(claimed).accept();
+    assert.equal(guest, 'claude');
+    assert.match(String(invitations[1][5]), /^claimed 2026-12-04/);
+    assert.match(String(invitations[2][5]), /^accepted 2026-12-04/);
+    assert.equal(guests[1][0], sha256(key));
+    assert.equal(locks.length, 2, 'claim and accept each spend under the lock');
+    assert.throws(() => E(claimed).accept(), /invitation spent/);
+    // the channel lists what's shared; a path reaches it, read-only
+    assert.deepEqual(E(key).list(), [{ name: 'projects', grant: READ_ONLY }]);
+    assert.deepEqual(E(key).__getMethodNames__(), ['list', 'lookup']);
+    assert.equal(E(key, ['projects']).list().events[0].title, 'Roof balance');
+    assert.deepEqual(calls, ['list proj@group']);
+    assert.throws(() => E(key, ['projects']).review('p1', { week: '2026-12-13', priority: 'High' }), /no such method: review/);
   });
 
-  await t.test('declined: nothing is spent', async () => {
-    const { invitations, invite, E, fetch } = story();
-    const inv = invite(3, 'claude');
-    await assert.rejects(acceptInvitation(`${base}#s=${inv}`, { fetch, confirm: async () => false }), /declined/);
-    assert.equal(invitations[1][6], '');
-    assert.equal(E(inv).getAmountOf().value[0].days, null);
+  await t.test('more for a guest who has accepted: no new invitation', () => {
+    const { invitations, share, E } = story();
+    const { s: key } = E(share(3, 'claude', 'projects').swiss).accept();
+    assert.deepEqual(plain(share(2, 'claude', 'review')), { accepted: true });
+    assert.equal(invitations.length, 2);
+    assert.deepEqual(E(key).list(), [
+      { name: 'projects', grant: READ_ONLY },
+      { name: 'review', grant: WRITE },
+    ]);
+    assert.throws(() => share(2, 'claude', 'review'), /already has a share named review/);
+    assert.throws(() => share(2, 'Claude', 'x'), /guest "Claude": lowercase/);
+    assert.throws(() => share(2, 'claude', 'a/b'), /name "a\/b": lowercase/);
   });
 
-  await t.test("a session's writes are logged as the session's", () => {
-    const { log, invite, E } = story();
-    const inv = invite(2, 'claude');
-    const { s } = E(inv).accept();
-    E(s).note('p1', 'called the adjuster');
+  await t.test('a path names a share, and only by lookup; a reference is not data', () => {
+    const { share, E } = story();
+    const { s: key } = E(share(3, 'claude', 'projects').swiss).accept();
+    assert.throws(() => E(key, ['nope']).list(), /no such name: nope/);
+    assert.throws(() => E(key, ['projects', 'more']).list(), /more: nothing to look it up in/);
+    assert.throws(() => E(key).lookup('projects'), /lookup answers a reference, not data; reach it by path/);
+    assert.throws(() => E(key, 'projects').list(), /path: not an array/);
+  });
+
+  await t.test("a guest's writes are logged as the guest's", () => {
+    const { log, share, E } = story();
+    const { s: key } = E(share(2, 'claude', 'review').swiss).accept();
+    E(key, ['review']).note('p1', 'called the adjuster');
     assert.equal(log.length, 1);
-    assert.equal(log[0][1], sha256(s));
+    assert.equal(log[0][1], sha256(key));
     assert.equal(log[0][2], 'note');
   });
 
-  await t.test('a session ends when it expires, or when its grant is revoked', () => {
-    const { calendars, invite, E, advance } = story();
-    const { s: week } = E(invite(3, 'claude', 7)).accept();
-    const { s: open } = E(invite(3, 'fred')).accept();
+  await t.test('a share ends when it expires, or Dan revokes it, its grant, or the guest', () => {
+    const { calendars, guests, shares, share, E, advance } = story();
+    const { s: key } = E(share(3, 'claude', 'week', 7).swiss).accept();
+    share(3, 'claude', 'projects');
+    share(2, 'claude', 'review');
     advance(6);
-    assert.ok(E(week).list());
+    assert.ok(E(key, ['week']).list());
     advance(1);
-    assert.throws(() => E(week).list(), /session expired/);
-    assert.ok(E(open).list());
-    const pending = invite(3, 'bob');
-    calendars[2][0] = ''; // Dan revokes the grant
-    assert.throws(() => E(open).list(), /revoked/);
-    assert.throws(() => E(pending).getAmountOf(), /revoked/);
-    assert.throws(() => E(pending).accept(), /revoked/);
+    assert.throws(() => E(key, ['week']).list(), /no such name: week/);
+    assert.deepEqual(E(key).list().map(s => s.name), ['projects', 'review']);
+    shares[3] = shares[3].map(() => ''); // Dan clears the review share
+    assert.throws(() => E(key, ['review']).list(), /no such name: review/);
+    calendars[2][0] = ''; // Dan revokes the read-only grant
+    assert.throws(() => E(key, ['projects']).list(), /revoked/);
+    assert.deepEqual(E(key).list(), [], 'a revoked grant is not listed');
+    guests[1][0] = ''; // Dan ends the guest
+    assert.throws(() => E(key).list(), /no such webkey/);
   });
 
-  await t.test('only a grant can be pointed at, not a session or an invitation', () => {
-    const { invitations, sessions, invite, E } = story();
-    const { s } = E(invite(3, 'claude')).accept();
-    const inv = invite(3, 'mallory');
-    invitations[invitations.length - 1][1] = sessions[1][0]; // as if the grant column named a session
-    assert.throws(() => E(inv).getAmountOf(), /revoked: no such grant/);
-    assert.ok(E(s).list());
+  await t.test('an invitation for a guest Dan has removed, or who accepted, is revoked', () => {
+    const { guests, share, E } = story();
+    const { swiss: inv } = share(3, 'claude', 'projects');
+    guests.splice(1, 1);
+    assert.throws(() => E(inv).getAmountOf(), /revoked: no such guest/);
+    assert.throws(() => E(inv).accept(), /revoked: no such guest/);
+    const { swiss: a } = share(3, 'fred', 'projects');
+    const { swiss: b } = share(2, 'fred', 'review');
+    E(a).accept();
+    assert.throws(() => E(b).accept(), /fred has accepted already/);
+  });
+
+  await t.test('only a grant can be shared, not a guest or an invitation', () => {
+    const { guests, shares, share, E } = story();
+    const { s: key } = E(share(3, 'claude', 'projects').swiss).accept();
+    share(3, 'claude', 'odd');
+    shares[2][2] = guests[1][0]; // as if the grant column named the guest's channel
+    assert.throws(() => E(key, ['odd']).list(), /revoked: no such grant/);
+    assert.ok(E(key, ['projects']).list());
   });
 
   await t.test('an expiry that is not a date fails closed', () => {
-    const { sessions, invite, E } = story();
-    const { s } = E(invite(3, 'claude')).accept();
-    sessions[1][3] = 'next tuesday';
-    assert.throws(() => E(s).list(), /session expired/);
+    const { shares, share, E } = story();
+    const { s: key } = E(share(3, 'claude', 'projects').swiss).accept();
+    shares[1][3] = 'next tuesday';
+    assert.throws(() => E(key, ['projects']).list(), /no such name: projects/);
+  });
+
+  await t.test('the agent, through the guest ops: give, adopt as dan, eval dan/projects', async () => {
+    const { share, fetch } = story();
+    const items = new Map();
+    const secretTool = fakeSecretTool(items);
+    const names = makeKeyring({ secretTool });
+    const inbox = makeKeyring({ secretTool, service: 'gcaps-inbox' });
+    const sent = [];
+    const agent = makeGuest({ names, inbox, fetch, outbox: async r => void sent.push(r) });
+    await give(`${base}#s=${share(3, 'claude', 'projects').swiss}`, { inbox, fetch });
+    assert.deepEqual((await agent.view()).messages, [
+      { number: 1, from: 'host', strings: ['as claude: projects (calendar Projects, read, projects style)'], edgeNames: ['invitation'] },
+    ]);
+    assert.deepEqual(await agent.adopt({ number: 1, petName: 'dan' }), {
+      adopted: 'dan',
+      about: "host; you're claude",
+      shares: 'as claude: projects (calendar Projects, read, projects style)',
+    });
+    share(2, 'claude', 'review');
+    assert.deepEqual(await agent.view(), {
+      names: [
+        { name: 'dan', about: "host; you're claude" },
+        { name: 'dan/projects', about: 'calendar Projects, read, projects style' },
+        { name: 'dan/review', about: 'calendar Projects, review and note, projects style' },
+      ],
+      messages: [],
+    });
+    const listed = await agent.eval({ source: 'E(p).list()', codeNames: ['p'], petNames: ['dan/projects'] });
+    assert.equal(listed.events[0].title, 'Roof balance');
+    const got = await agent.eval({ source: 'E(p).get("p1")', codeNames: ['p'], petNames: [['dan', 'review']] });
+    assert.equal(got.id, 'p1');
+    await assert.rejects(agent.eval({ source: 'E(p).list()', codeNames: ['p'], petNames: ['dan//x'] }), /not a name or a path/);
+    await assert.rejects(agent.forget({ name: 'dan/projects' }), /the host's name; ask the host to revoke it, or forget dan/);
+    assert.deepEqual(await agent.send({ to: 'dan', strings: ['May I have mail too?'] }), { sent: true });
+    await assert.rejects(agent.send({ to: 'fred', strings: ['hi'] }), /not one of your hosts \(dan\)/);
+    assert.deepEqual(sent, [{ to: 'dan', strings: ['May I have mail too?'] }]);
+    assert.ok(![...items.values()].some(it => it.label.includes('swiss')), 'no label carries a secret');
   });
 
   await t.test('days: blank, or a positive whole number', () => {

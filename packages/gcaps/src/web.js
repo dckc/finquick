@@ -21,8 +21,10 @@ function doGet() {
 }
 
 /**
- * POST { s, method, args } (as text/plain; the response comes by way of
- * a redirect) and get { ok } or { error }.
+ * POST { s, path, method, args } (as text/plain; the response comes by
+ * way of a redirect) and get { ok } or { error }. path, if given, names
+ * what to call from what s designates: ['projects'] from a guest's
+ * channel.
  *
  * @param {GoogleAppsScript.Events.DoPost} e
  * @param {Parameters<typeof webCapTable_>[0]} [io]
@@ -30,8 +32,8 @@ function doGet() {
 function doPost(e, io) {
   let reply;
   try {
-    const { s, method, args = [] } = JSON.parse(e.postData.contents);
-    reply = { ok: invoke_(webCapTable_(io).lookup(s), method, args) };
+    const { s, path, method, args = [] } = JSON.parse(e.postData.contents);
+    reply = { ok: invoke_(resolve_(webCapTable_(io).lookup(s), path), method, args) };
   } catch (err) {
     reply = { error: err instanceof Error ? err.message : String(err) };
   }
@@ -53,15 +55,15 @@ function invoke(s, method, args, io) {
 /**
  * The capability table over the spreadsheet where mint was (script
  * property spreadsheet): Webkeys rows for mail, Calendars rows for
- * calendars, with what each reaches; Invitations and Sessions rows,
- * which point at those. Private (its name ends
+ * calendars, with what each reaches; Invitations rows, which
+ * introduce guests; Guests rows, whose shares name grants. Private (its name ends
  * in _), so google.script.run can't call it.
  *
  * @param {object} io
  * @param {GoogleAppsScript.Utilities.Utilities} [io.utilities]
  * @param {(s: string) => number[]} [io.digest]
  * @param {(bytes: number[]) => string} [io.base64]
- * @param {() => string} [io.random] a new swiss number, for invitations and sessions
+ * @param {() => string} [io.random] a new swiss number, for invitations and channels
  * @param {GoogleAppsScript.Properties.Properties} [io.props]
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} [io.doc]
  * @param {GmailReader} [io.gmail]
@@ -115,14 +117,15 @@ function webCapTable_({
         sheet: sheet(INVITATIONS.sheetName),
         rowType: invitationRowType_({
           invitations: sheet(INVITATIONS.sheetName),
-          sessions: sheet(SESSIONS.sheetName),
+          guests: sheet(GUESTS.sheetName),
+          shares: sheet(SHARES.sheetName),
           digest,
           random,
           now,
           withLock,
         }),
       },
-      { sheetName: SESSIONS.sheetName, sheet: sheet(SESSIONS.sheetName), rowType: sessionRowType_({ now }) },
+      { sheetName: GUESTS.sheetName, sheet: sheet(GUESTS.sheetName), rowType: guestRowType_({ shares: sheet(SHARES.sheetName), now }) },
     ],
   });
 }

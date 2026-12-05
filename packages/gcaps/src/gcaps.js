@@ -40,8 +40,8 @@ const readTable_ = (sheet, sheetName) => {
 /**
  * What a sheet's rows are, and how a row becomes the authority it
  * designates (null: no such webkey). A grant (mail, calendar) can
- * describe what it reaches; an invitation or a session can't, since it
- * only points at a grant.
+ * describe what it reaches; an invitation or a guest can't, since it
+ * only points at grants.
  *
  * @typedef {object} RowType_
  * @property {(field: (name: string) => unknown, id: string, table: GrantTable_) => object | null} revive
@@ -59,7 +59,7 @@ const readTable_ = (sheet, sheetName) => {
  */
 
 /**
- * For invitations and sessions: the grant a row points at.
+ * For invitations and guests: the grants a row points at.
  *
  * @typedef {object} GrantTable_
  * @property {(grantId: string, as: string) => object} grant the grant's authority, logged as the id given
@@ -189,5 +189,31 @@ const invoke_ = (obj, method, args) => {
   if (typeof method !== 'string' || !hasOwn_(obj, method)) throw Error(`no such method: ${String(method)}`);
   if (!Array.isArray(args)) throw Error('args: not an array');
   const methods = /** @type {Record<string, (...args: unknown[]) => unknown>} */ (obj);
-  return methods[method](...args);
+  const answer = methods[method](...args);
+  const o = /** @type {Record<string, unknown>} */ (answer);
+  if (o && typeof o === 'object' && Object.values(o).some(v => typeof v === 'function')) {
+    throw Error(`${method} answers a reference, not data; reach it by path`);
+  }
+  return answer;
+};
+
+/**
+ * Follow a path of names from what a webkey designates, each step by
+ * the object's own lookup: a guest's channel, then a name it was given.
+ *
+ * @param {object} obj
+ * @param {unknown} path from the webkey's holder; absent: obj itself
+ */
+const resolve_ = (obj, path) => {
+  if (path === undefined) return obj;
+  if (!Array.isArray(path)) throw Error('path: not an array');
+  let it = obj;
+  for (const name of path) {
+    if (typeof name !== 'string') throw Error('path: not names');
+    const o = /** @type {Record<string, unknown>} */ (it);
+    const lookup = hasOwn_(o, 'lookup') ? o.lookup : undefined;
+    if (typeof lookup !== 'function') throw Error(`${name}: nothing to look it up in`);
+    it = lookup(name);
+  }
+  return it;
 };

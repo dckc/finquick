@@ -25,11 +25,15 @@ export const parseWebkey = webkey => {
 export const webkeyId = (webkey, sha256hex) => sha256hex(parseWebkey(webkey).s);
 
 /**
- * call(method, args): POST to the web app, with the webkey's secret in the body.
+ * call(method, args): POST to the web app, with the webkey's secret in the
+ * body. With a path, the call goes to what the path names, looked up from
+ * what the webkey designates: ['projects'] from a guest's channel.
+ *
  * @param {string} webkey
  * @param {typeof fetch} fetch
+ * @param {string[]} [path]
  */
-export const makeCall = (webkey, fetch) => {
+export const makeCall = (webkey, fetch, path) => {
   const { base, s } = parseWebkey(webkey);
   /** @param {string} method @param {unknown[]} [args] */
   return async (method, args = []) => {
@@ -37,7 +41,7 @@ export const makeCall = (webkey, fetch) => {
     const res = await fetch(base, {
       method: 'POST',
       headers: { 'content-type': 'text/plain' },
-      body: JSON.stringify({ s, method, args }),
+      body: JSON.stringify(path?.length ? { s, path, method, args } : { s, method, args }),
     });
     if (!res.ok) throw Error(`${method}: HTTP ${res.status}`);
     const reply = await res.json();
@@ -47,43 +51,23 @@ export const makeCall = (webkey, fetch) => {
 };
 
 /**
- * Spend an invitation for a session, as its holder: see what it's for,
- * and if confirm says yes, claim it (so the one who passed it along
- * can't use it too), then accept the fresh one. The session's webkey is
- * the answer, for the holder to keep; the invitations are spent.
- *
- * @param {string} invitation a webkey for an Invitations row
- * @param {object} io
- * @param {typeof fetch} io.fetch
- * @param {(amount: unknown) => Promise<boolean>} io.confirm
+ * What a grant reaches, in a few words.
+ * @param {any} grant as the host describes it
  */
-export const acceptInvitation = async (invitation, { fetch, confirm }) => {
-  const { base } = parseWebkey(invitation);
-  const call = makeCall(invitation, fetch);
-  const amount = await call('getAmountOf');
-  if (!(await confirm(amount))) throw Error('declined; the invitation is unspent');
-  const { s: claimed } = await call('claim');
-  const ours = makeCall(`${base}#s=${claimed}`, fetch);
-  let reply;
-  try {
-    reply = await ours('accept');
-  } catch (e) {
-    const why = e instanceof Error ? e.message : String(e);
-    throw Error(`claimed, but not accepted (${why}); ask for a new invitation`);
-  }
-  const { s, expires } = reply;
-  return { amount, session: `${base}#s=${s}`, expires };
-};
+export const aboutGrant = grant =>
+  grant.kind === 'calendar'
+    ? `calendar ${grant.calendar}, ${grant.write ? 'review and note' : 'read'}${grant.projectsStyle ? ', projects style' : ''}`
+    : grant.kind === 'mail'
+      ? `mail ${grant.query}`
+      : String(grant.kind);
 
 /**
- * An invitation's amount, as a keyring label says it.
+ * An invitation's amount, as a keyring label says it: who you'd be to the
+ * host, and what it shares with you now.
  * @param {any} amount
  */
 export const aboutAmount = amount => {
-  const [{ grant, holder, days }] = amount.value;
-  const what =
-    grant.kind === 'calendar'
-      ? `calendar ${grant.calendar}, ${grant.write ? 'review and note' : 'read'}${grant.projectsStyle ? ', projects style' : ''}`
-      : `mail ${grant.query}`;
-  return `${what}; for ${holder}${days ? `, ${days} days` : ''}`;
+  const [{ guest, shares }] = amount.value;
+  const what = shares.map(/** @param {any} s */ s => `${s.name} (${aboutGrant(s.grant)})`).join(', ');
+  return `as ${guest}: ${what || 'nothing yet'}`;
 };

@@ -1,16 +1,33 @@
 // @ts-check
 /**
- * @file Invitations and sessions: an invitation is spent once, like an ERTP payment, for a session whose key goes to its holder and nowhere else.
+ * @file Guests: a host (this table) shares grants with a guest under names of the host's choosing. An invitation introduces a guest, spent once like an ERTP payment, for a channel key that only the guest's holder keeps.
  */
+
+const GUESTS = freeze({ sheetName: 'Guests', hd: freeze(['id', 'guest', 'note', 'created']) });
+
+/** what the host shares with whom: the DAG's edges, from a guest to a grant */
+const SHARES = freeze({ sheetName: 'Shares', hd: freeze(['guest', 'name', 'grant', 'expires', 'note', 'created']) });
 
 const INVITATIONS = freeze({
   sheetName: 'Invitations',
-  hd: freeze(['id', 'grant', 'holder', 'days', 'note', 'created', 'spent']),
+  hd: freeze(['id', 'guest', 'parent', 'note', 'created', 'spent']),
 });
 
-const SESSIONS = freeze({ sheetName: 'Sessions', hd: freeze(['id', 'grant', 'holder', 'expires', 'created']) });
+/** a guest's name, or a share's: plain, as the holder's petnames are */
+const NAME_ = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 const DAY_MS_ = 24 * 60 * 60 * 1000;
+
+/**
+ * @param {unknown} name
+ * @param {string} what for errors
+ */
+const checkName_ = (name, what) => {
+  if (typeof name !== 'string' || !NAME_.test(name)) {
+    throw Error(`${what} ${JSON.stringify(name)}: lowercase letters, digits, and -`);
+  }
+  return name;
+};
 
 /**
  * Add a row, its cells placed by the sheet's header.
@@ -36,7 +53,7 @@ const timeOf_ = cell => {
 };
 
 /**
- * @param {unknown} cell the Invitations row's days: blank, or a positive whole number
+ * @param {unknown} cell blank, or a positive whole number of days
  * @returns {number | null}
  */
 const daysOf_ = cell => {
@@ -47,57 +64,107 @@ const daysOf_ = cell => {
 };
 
 /**
- * For the owner: an invitation to a grant row, for a holder. The swiss
- * number is the invitation's secret, so it's not kept.
+ * A guest's shares that are live now: not expired, by name. An expiry
+ * that isn't a date fails closed.
+ *
+ * @param {Pick<WebkeysSheet, 'getDataRange'>} shares
+ * @param {string} guest
+ * @param {Date} now
+ */
+const sharesOf_ = (shares, guest, now) => {
+  const { rows, col } = readTable_(shares, SHARES.sheetName);
+  return rows
+    .filter(r => r[col('guest')] === guest && r[col('name')] && r[col('grant')])
+    .filter(r => {
+      const expires = r[col('expires')];
+      return expires === '' || expires === null || expires === undefined || now.getTime() < timeOf_(expires);
+    })
+    .map(r => ({ name: String(r[col('name')]), grant: String(r[col('grant')]), note: String(r[col('note')]) }));
+};
+
+/**
+ * For the owner: share a grant with a guest, under a name; and invite a
+ * guest who hasn't accepted yet. Invitation swiss numbers aren't kept.
  *
  * @param {object} powers
- * @param {RowsSheet} powers.sheet the Invitations sheet
+ * @param {RowsSheet} powers.guests
+ * @param {RowsSheet} powers.shares
+ * @param {RowsSheet} powers.invitations
  * @param {(s: string) => number[]} powers.digest
  * @param {() => string} powers.random
  * @param {() => Date} powers.now
  */
-const makeInviter_ = ({ sheet, digest, random, now }) =>
+const makeHost_ = ({ guests, shares, invitations, digest, random, now }) =>
   freeze({
     /**
      * @param {object} it
+     * @param {unknown} it.guest
+     * @param {unknown} it.name what the guest sees it as
      * @param {string} it.grant the grant row's id
-     * @param {string} it.holder
-     * @param {number | null} it.days session lifetime; null: until revoked
+     * @param {number | null} it.days how long the share lasts; null: until revoked
      * @param {string} it.note
+     * @returns {{ accepted: boolean, swiss?: string }} a swiss number for an invitation, if the guest hasn't accepted
      */
-    invite({ grant, holder, days, note }) {
+    share({ guest, name, grant, days, note }) {
+      checkName_(guest, 'guest');
+      checkName_(name, 'name');
+      const t = now();
+      const { rows, col } = readTable_(shares, SHARES.sheetName);
+      if (rows.some(r => r[col('guest')] === guest && r[col('name')] === name)) {
+        throw Error(`${guest} already has a share named ${name}; clear that row to reuse the name`);
+      }
+      appendRecord_(shares, SHARES.sheetName, {
+        guest,
+        name,
+        grant,
+        expires: days ? new Date(t.getTime() + days * DAY_MS_) : '',
+        note,
+        created: t,
+      });
+      const g = readTable_(guests, GUESTS.sheetName);
+      const row = g.rows.find(r => r[g.col('guest')] === guest);
+      if (!row) appendRecord_(guests, GUESTS.sheetName, { guest, note, created: t });
+      if (row && row[g.col('id')]) return { accepted: true };
       const swiss = random();
-      const id = webkeyId_(digest, swiss);
-      appendRecord_(sheet, INVITATIONS.sheetName, { id, grant, holder, days: days ?? '', note, created: now() });
-      return { swiss, id };
+      appendRecord_(invitations, INVITATIONS.sheetName, { id: webkeyId_(digest, swiss), guest, note, created: t });
+      return { accepted: false, swiss };
     },
   });
 
 /**
  * Invitations rows, revived: an invitation reaches nothing by itself. Its
  * holder can see what it's for (getAmountOf), swap it for a fresh one
- * that only they hold (claim), and spend it for a session (accept). Each
- * spends it once, under the lock, as ERTP spends a payment.
+ * that only they hold (claim), and spend it to become the guest (accept),
+ * which answers the guest's channel key. Each spends it once, under the
+ * lock, as ERTP spends a payment.
  *
  * @param {object} powers
  * @param {RowsSheet | null} powers.invitations
- * @param {RowsSheet | null} powers.sessions
+ * @param {RowsSheet | null} powers.guests
+ * @param {Pick<WebkeysSheet, 'getDataRange'> | null} powers.shares
  * @param {(s: string) => number[]} powers.digest
  * @param {() => string} powers.random
  * @param {() => Date} powers.now
  * @param {<T>(fn: () => T) => T} powers.withLock
  * @returns {RowType_}
  */
-const invitationRowType_ = ({ invitations, sessions, digest, random, now, withLock }) =>
+const invitationRowType_ = ({ invitations, guests, shares, digest, random, now, withLock }) =>
   freeze({
     revive(field, id, table) {
-      if (!invitations) return null;
-      const sheet = invitations;
+      if (!invitations || !guests || !shares) return null;
+      const [inv, gs, sh] = [invitations, guests, shares];
       if (field('spent')) throw Error('invitation spent');
-      const grant = String(field('grant'));
-      const holder = String(field('holder'));
-      const days = daysOf_(field('days'));
+      const guest = String(field('guest'));
       const note = String(field('note'));
+
+      /** the guest's row, if it's still there and hasn't accepted */
+      const pending = () => {
+        const g = readTable_(gs, GUESTS.sheetName);
+        const ix = g.rows.findIndex(r => r[g.col('guest')] === guest);
+        if (ix < 0) throw Error('revoked: no such guest');
+        if (g.rows[ix][g.col('id')]) throw Error(`${guest} has accepted already`);
+        return { rowNum: ix + 2, col: g.col };
+      };
 
       /**
        * Mark this invitation spent, then do what spending it buys; both
@@ -108,54 +175,40 @@ const invitationRowType_ = ({ invitations, sessions, digest, random, now, withLo
        */
       const spend = (how, then) =>
         withLock(() => {
-          const { rows, col } = readTable_(sheet, INVITATIONS.sheetName);
+          const { rows, col } = readTable_(inv, INVITATIONS.sheetName);
           const ix = rows.findIndex(r => r[col('id')] === id);
           if (ix < 0) throw Error('no such webkey');
           if (rows[ix][col('spent')]) throw Error('invitation spent');
-          sheet.getRange(ix + 2, col('spent') + 1).setValue(`${how} ${now().toISOString()}`);
-          return then();
+          const result = then();
+          inv.getRange(ix + 2, col('spent') + 1).setValue(`${how} ${now().toISOString()}`);
+          return result;
         });
 
       return freeze({
-        /** what it's for, without spending it */
+        /** what it's for, without spending it: the guest, and what's shared with them now */
         getAmountOf() {
-          return { brand: 'gcaps invitation', value: [{ grant: table.describe(grant), holder, days, note }] };
+          pending();
+          const value = sharesOf_(sh, guest, now()).map(({ name, grant }) => ({ name, grant: table.describe(grant) }));
+          return { brand: 'gcaps invitation', value: [{ guest, shares: value }] };
         },
 
-        /** a fresh invitation for the same grant; this one stops working */
+        /** a fresh invitation for the same guest; this one stops working */
         claim() {
-          table.describe(grant); // refuse a revoked grant before spending
+          pending();
           return spend('claimed', () => {
             const s = random();
-            appendRecord_(sheet, INVITATIONS.sheetName, {
-              id: webkeyId_(digest, s),
-              grant,
-              holder,
-              days: days ?? '',
-              note,
-              created: now(),
-            });
+            appendRecord_(inv, INVITATIONS.sheetName, { id: webkeyId_(digest, s), guest, parent: id, note, created: now() });
             return { s };
           });
         },
 
-        /** a session on the grant, for this invitation's holder */
+        /** become the guest: answers the channel key, whose hash is the guest's id */
         accept() {
-          if (!sessions) throw Error(`no ${SESSIONS.sheetName} sheet`);
-          const to = sessions;
-          table.describe(grant);
           return spend('accepted', () => {
+            const { rowNum, col } = pending();
             const s = random();
-            const t = now();
-            const expires = days ? new Date(t.getTime() + days * DAY_MS_) : null;
-            appendRecord_(to, SESSIONS.sheetName, {
-              id: webkeyId_(digest, s),
-              grant,
-              holder,
-              expires: expires || '',
-              created: t,
-            });
-            return { s, expires: expires ? expires.toISOString() : null };
+            gs.getRange(rowNum, col('id') + 1).setValue(webkeyId_(digest, s));
+            return { s, guest };
           });
         },
       });
@@ -163,22 +216,41 @@ const invitationRowType_ = ({ invitations, sessions, digest, random, now, withLo
   });
 
 /**
- * Sessions rows, revived: the grant a session points at, until it
- * expires, or until the grant (or the session's own id) is cleared.
- * Its writes are logged as the session's.
+ * Guests rows, revived by the channel key: what the host shares with
+ * this guest, by name. Clearing the guest's id ends it all; clearing a
+ * share's row, or its grant's id, ends that one.
  *
  * @param {object} powers
+ * @param {Pick<WebkeysSheet, 'getDataRange'> | null} powers.shares
  * @param {() => Date} powers.now
  * @returns {RowType_}
  */
-const sessionRowType_ = ({ now }) =>
+const guestRowType_ = ({ shares, now }) =>
   freeze({
     revive(field, id, table) {
-      const expires = field('expires');
-      if (expires !== '' && expires !== null && expires !== undefined) {
-        // an unreadable expiry fails closed: NaN is never later than now
-        if (!(now().getTime() < timeOf_(expires))) throw Error('session expired');
-      }
-      return table.grant(String(field('grant')), id);
+      if (!shares) return null;
+      const sh = shares;
+      const guest = String(field('guest'));
+      return freeze({
+        /** the names shared with you, and what each reaches */
+        list() {
+          return sharesOf_(sh, guest, now()).flatMap(({ name, grant }) => {
+            try {
+              return [{ name, grant: table.describe(grant) }];
+            } catch {
+              return []; // its grant was revoked
+            }
+          });
+        },
+        /**
+         * what a name designates; its writes are logged as this guest's
+         * @param {unknown} name
+         */
+        lookup(name) {
+          const it = sharesOf_(sh, guest, now()).find(s => s.name === name);
+          if (!it) throw Error(`no such name: ${String(name)}`);
+          return table.grant(it.grant, id);
+        },
+      });
     },
   });

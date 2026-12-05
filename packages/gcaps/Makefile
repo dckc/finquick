@@ -36,13 +36,8 @@ cache:
 key:
 	node scripts/save-webkey.js $(KEY)
 
-# make accept NAME=projects-ro: paste an invitation, unseen; see what
-# it's for; on a yes, its session's webkey goes into the keyring as NAME
-accept:
-	node scripts/accept.js $(NAME)
-
-# give an agent an invitation: paste it, unseen; it waits in the
-# agent's inbox (the keyring, service gcaps-inbox) until it's adopted
+# give an agent an invitation to be a guest: paste it, unseen; it waits
+# in the agent's inbox (the keyring, service gcaps-inbox) until adopted
 give:
 	node scripts/give.js
 
@@ -55,4 +50,4 @@ keys:
 import:
 	node scripts/keyring.js import $(NAME) $(KEY)
 
-.PHONY: test typecheck create push deploy cache key accept give keys import
+.PHONY: test typecheck create push deploy cache key give keys import

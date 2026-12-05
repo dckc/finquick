@@ -1,8 +1,8 @@
 // @ts-check
 /**
- * @file An agent as a guest of the gcaps holder: the guest ops of toybox's wallet and Endo's (view, eval, adopt, dismiss, forget, send) over names in the keyring. The agent holds names, never secrets.
+ * @file An agent as a guest of gcaps hosts: the guest ops of toybox's wallet and Endo's (view, eval, adopt, dismiss, forget, send) over names in the keyring. A name in the keyring is a host, as the agent named it when it accepted the host's invitation; what the host shares has a path under it, as dan/projects (Endo's petname paths, on endo-but-for-bots). The agent holds names, never secrets.
  */
-import { aboutAmount, makeCall, parseWebkey } from './webkey.js';
+import { aboutAmount, aboutGrant, makeCall, parseWebkey } from './webkey.js';
 import { makeKeyring } from './keyring.js';
 
 const { freeze } = Object;
@@ -31,6 +31,24 @@ export const parseCall = source => {
   return { codeName, method, args };
 };
 
+/** a host's keyring label starts so; the rest says who the agent is to it */
+const HOST = /^host\b/;
+
+/**
+ * A petname path, as Endo's CLI takes it (dan/projects) or as an array:
+ * its first name is in the keyring; the rest, the host's.
+ * @param {unknown} petName
+ * @returns {[string, string[]]}
+ */
+export const parsePath = petName => {
+  const parts = typeof petName === 'string' ? petName.split('/') : petName;
+  if (!Array.isArray(parts) || !parts.length || !parts.every(p => typeof p === 'string' && p !== '')) {
+    throw Error(`${JSON.stringify(petName)}: not a name or a path of names (host/name)`);
+  }
+  const [first, ...rest] = parts;
+  return [first, rest];
+};
+
 /** an inbox message's keyring name: m1, m2, ... */
 const MESSAGE = /^m([1-9][0-9]*)$/;
 /** @param {unknown} number */
@@ -48,18 +66,34 @@ const messageName = number => {
  */
 export const makeGuest = ({ names, inbox, fetch, outbox }) => {
   return freeze({
-    /** your names, and your messages */
+    /**
+     * your names, and your messages; under each host, the names it
+     * shares with you now, asked of it live
+     */
     async view() {
       const messages = (await inbox.list()).flatMap(({ name, about }) => {
         const m = MESSAGE.exec(name);
         return m ? [{ number: Number(m[1]), from: 'host', strings: [about], edgeNames: ['invitation'] }] : [];
       });
-      return { names: await names.list(), messages };
+      const mine = [];
+      for (const { name, about } of await names.list()) {
+        mine.push({ name, about });
+        if (!HOST.test(about)) continue;
+        try {
+          /** @type {{ name: string, grant: unknown }[]} */
+          const shared = await makeCall(await names.lookup(name), fetch)('list');
+          for (const s of shared) mine.push({ name: `${name}/${s.name}`, about: aboutGrant(s.grant) });
+        } catch (e) {
+          mine.push({ name: `${name}/`, about: `can't list: ${e instanceof Error ? e.message : String(e)}` });
+        }
+      }
+      return { names: mine, messages };
     },
 
     /**
      * evaluate source with names in scope, as Endo's evaluate does:
-     * codeNames[i] in the source is petNames[i]. For now, the source
+     * codeNames[i] in the source is petNames[i], a name or a path
+     * (dan/projects, or ['dan', 'projects']). For now, the source
      * is one call, `E(codeName).method(args)`, args as JSON; see
      * parseCall. Confinement (an SES Compartment) would let it be more.
      * @param {{ source: unknown, codeNames?: unknown, petNames?: unknown }} it
@@ -71,11 +105,14 @@ export const makeGuest = ({ names, inbox, fetch, outbox }) => {
       const { codeName, method, args } = parseCall(source);
       const ix = codeNames.indexOf(codeName);
       if (ix < 0) throw Error(`eval: ${codeName} is not in codeNames`);
-      return makeCall(await names.lookup(petNames[ix]), fetch)(method, args);
+      const [first, path] = parsePath(petNames[ix]);
+      return makeCall(await names.lookup(first), fetch, path)(method, args);
     },
 
     /**
-     * spend an invitation from your messages for a session, kept as petName
+     * accept the invitation a message carries: you become its host's
+     * guest, and petName is your name for the host. What it shares with
+     * you is then petName/name.
      * @param {{ number: unknown, edgeName?: unknown, petName: unknown }} it
      */
     async adopt({ number, edgeName = 'invitation', petName }) {
@@ -88,11 +125,12 @@ export const makeGuest = ({ names, inbox, fetch, outbox }) => {
       const invitation = await inbox.lookup(m);
       const { base } = parseWebkey(invitation);
       const call = makeCall(invitation, fetch);
-      const about = aboutAmount(await call('getAmountOf'));
-      const { s } = await call('accept');
+      const shares = aboutAmount(await call('getAmountOf'));
+      const { s, guest } = await call('accept');
+      const about = `host; you're ${guest}`;
       await names.store(petName, about, `${base}#s=${s}`);
       await inbox.clear(m);
-      return { adopted: petName, about };
+      return { adopted: petName, about, shares };
     },
 
     /** @param {{ number: unknown }} it */
@@ -102,20 +140,27 @@ export const makeGuest = ({ names, inbox, fetch, outbox }) => {
     },
 
     /**
-     * drop a name; the grant stays until its owner revokes it
+     * drop a name; the grant stays until its owner revokes it. A name
+     * under a host is the host's to revoke; forget the host to drop all.
      * @param {{ name: unknown }} it
      */
     async forget({ name }) {
+      if (typeof name === 'string' && name.includes('/')) {
+        throw Error(`forget: ${name} is the host's name; ask the host to revoke it, or forget ${name.split('/')[0]}`);
+      }
       await names.clear(name);
       return { forgot: name };
     },
 
     /**
-     * a message to your host: words only, for now
+     * a message to one of your hosts: words only, for now
      * @param {{ to: unknown, strings: unknown, edgeNames?: unknown[], petNames?: unknown[] }} it
      */
     async send({ to, strings, edgeNames = [], petNames = [] }) {
-      if (to !== 'host') throw Error(`send: to ${String(to)}: you know only your host`);
+      const hosts = (await names.list()).filter(n => HOST.test(n.about)).map(n => n.name);
+      if (typeof to !== 'string' || !hosts.includes(to)) {
+        throw Error(`send: to ${String(to)}: not one of your hosts (${hosts.join(', ') || 'none yet'})`);
+      }
       if (!Array.isArray(strings) || !strings.every(s => typeof s === 'string')) throw Error('send: strings: not strings');
       if (edgeNames.length || petNames.length) throw Error("send: names can't go to the host yet; say it in words");
       await outbox({ to, strings });
