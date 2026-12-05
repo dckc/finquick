@@ -176,13 +176,16 @@ const makeMinter_ = ({ sheet, sheetName, digest, random, now, prepare }) => {
 };
 
 /**
- * Call one of an object's own methods, as a webkey's holder asks.
+ * Call one of an object's own methods, as a webkey's holder asks; or
+ * answer their names (`__getMethodNames__`, as Endo's remotables do).
  *
  * @param {object} obj
  * @param {unknown} method from the webkey's holder
  * @param {unknown} args from the webkey's holder
  */
 const invoke_ = (obj, method, args) => {
+  // what a caller may ask for: an agent asks this, rather than being told
+  if (method === '__getMethodNames__') return Object.keys(obj).sort();
   if (typeof method !== 'string' || !hasOwn_(obj, method)) throw Error(`no such method: ${String(method)}`);
   if (!Array.isArray(args)) throw Error('args: not an array');
   const methods = /** @type {Record<string, (...args: unknown[]) => unknown>} */ (obj);

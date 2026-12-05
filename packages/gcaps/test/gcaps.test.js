@@ -216,6 +216,8 @@ test('gcaps', async t => {
     }
     const mail = table.lookup(swiss);
     assert.throws(() => invoke_(mail, 42, []), /no such method: 42/);
+    // a holder can ask what it may call
+    assert.deepEqual([...invoke_(mail, '__getMethodNames__', [])], ['raw', 'threads']);
     assert.throws(() => invoke_(mail, 'threads', 'x'), /args: not an array/);
     assert.throws(() => E(swiss).raw({ id: 'a1' }), /id: not a string/);
     assert.throws(() => E(swiss).threads('in:anywhere'), /refine: no in: operator/);
