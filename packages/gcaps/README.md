@@ -189,8 +189,13 @@ sees: the grant it names, and when it expires. The **Invitations**
 sheet keeps each invitation's guest, the one it was claimed from
 (`parent`), and when it was spent. Clearing a share's row ends that
 share; clearing a grant row's id ends all its shares; clearing a
-guest's id ends the guest. The Log names a guest's writes by its
-channel key's id.
+guest's id ends the guest.
+
+Every call a guest makes is noted in the **Calls** sheet before it's
+delivered, as in Horton ("Who done it?"): when, the guest, its id, the
+name it called by, the method, and the args, reads and writes alike.
+Without a Calls sheet, no guest's call goes through. The Log keeps a
+write's before and after, for undo.
 
 An invitation answers as ERTP does for a payment: `getAmountOf()`,
 `claim()`, and `accept()`, the last two spending it. A channel answers
@@ -222,6 +227,9 @@ claude mcp add gcaps -- node ~/dmfin/finquick-gcal/packages/gcaps/scripts/mcp.js
   revoke.
 - **send**(to, strings): ask a host for something, in words. It goes
   to `~/.local/state/gcaps/outbox.jsonl` for now.
+
+The agent's side of the Horton log: each call it asks of a host is
+noted in `~/.local/state/gcaps/calls.jsonl` before it's sent.
 
 To give the agent an invitation: `make give`, and paste it. It's
 claimed at once, so the pasted copy (in a clipboard's history, say)

@@ -88,6 +88,8 @@ function shareSelectedRow(_nonce, {
 } = {}) {
   asOwner_();
   if (!webAppUrl) throw Error("Set script property webAppUrl to the deployment's /exec URL.");
+  // first, so the sheets are there (Calls, for one) even if you cancel
+  for (const table of [GUESTS, SHARES, INVITATIONS, CALLS]) ensureSheet_(doc, table);
   const { sheet, sheetName, rowNum, prepare } = selectedGrant_(doc);
   /** @param {string} question */
   const ask = question => {
@@ -101,7 +103,6 @@ function shareSelectedRow(_nonce, {
   const daysText = ask('For how many days? (blank: until revoked)');
   if (daysText === null) return;
   const days = daysOf_(daysText);
-  for (const table of [GUESTS, SHARES, INVITATIONS]) ensureSheet_(doc, table);
   /** @param {string} s */
   const rowsSheet = s => {
     const it = doc.getSheetByName(s);

@@ -45,7 +45,7 @@ const WRITE = { ...READ_ONLY, write: true };
 test('guests, shares, and invitations', async t => {
   const names = [
     'makeCapTable_', 'makeMinter_', 'makeHost_', 'ensureSheet_', 'invitationRowType_', 'guestRowType_', 'invoke_', 'resolve_', 'daysOf_',
-    'calendarPrepare_', 'calendarRevive_', 'calendarDescribe_', 'makeCalendarCap_', 'INVITATIONS', 'GUESTS', 'SHARES',
+    'calendarPrepare_', 'calendarRevive_', 'calendarDescribe_', 'makeCalendarCap_', 'INVITATIONS', 'GUESTS', 'SHARES', 'CALLS',
   ];
   const src = await loadSrc({ readFile, readdir, vm }, names);
 
@@ -59,8 +59,9 @@ test('guests, shares, and invitations', async t => {
     const invitations = [[...src.INVITATIONS.hd]];
     const guests = [[...src.GUESTS.hd]];
     const shares = [[...src.SHARES.hd]];
+    const calls = [[...src.CALLS.hd]];
     const log = [];
-    const calls = [];
+    const apiCalls = [];
     const locks = [];
     let n = 0;
     let clock = new Date('2026-12-04T18:00:00Z');
@@ -73,7 +74,7 @@ test('guests, shares, and invitations', async t => {
     };
     const listSheet = sheetOf(list);
     const powers = {
-      calendar: fakeCalendar(calls),
+      calendar: fakeCalendar(apiCalls),
       today: () => '2026-12-04',
       now,
       withLock,
@@ -96,7 +97,15 @@ test('guests, shares, and invitations', async t => {
           sheet: sheets.invitations,
           rowType: src.invitationRowType_({ ...sheets, digest, random, now, withLock }),
         },
-        { sheetName: 'Guests', sheet: sheets.guests, rowType: src.guestRowType_({ shares: sheets.shares, now }) },
+        {
+          sheetName: 'Guests',
+          sheet: sheets.guests,
+          rowType: src.guestRowType_({
+            shares: sheets.shares,
+            calls: sheetOf(calls),
+            now,
+          }),
+        },
       ],
     });
     const minter = src.makeMinter_({
@@ -126,7 +135,7 @@ test('guests, shares, and invitations', async t => {
       return { ok: true, json: async () => plain(reply) };
     };
     const advance = days => (clock = new Date(clock.getTime() + days * 864e5));
-    return { calendars, invitations, guests, shares, log, calls, locks, share, E, fetch, advance, src };
+    return { calendars, invitations, guests, shares, log, calls, locks, share, E, fetch, advance, src, apiCalls };
   };
 
   await t.test('an invitation reaches nothing; its holder sees who they would be, and what is shared', () => {
@@ -150,7 +159,7 @@ test('guests, shares, and invitations', async t => {
   });
 
   await t.test('claim, then accept: a channel, and two spent invitations', () => {
-    const { invitations, guests, calls, locks, share, E } = story();
+    const { invitations, guests, apiCalls, locks, share, E } = story();
     const { swiss: inv } = share(3, 'claude', 'projects', 7);
     const { s: claimed } = E(inv).claim();
     assert.deepEqual(invitations[2].slice(0, 3), [sha256(claimed), 'claude', sha256(inv)], 'the claimed one is its child');
@@ -166,7 +175,7 @@ test('guests, shares, and invitations', async t => {
     assert.deepEqual(E(key).list(), [{ name: 'projects', grant: READ_ONLY }]);
     assert.deepEqual(E(key).__getMethodNames__(), ['list', 'lookup']);
     assert.equal(E(key, ['projects']).list().events[0].title, 'Roof balance');
-    assert.deepEqual(calls, ['list proj@group']);
+    assert.deepEqual(apiCalls, ['list proj@group']);
     assert.throws(() => E(key, ['projects']).review('p1', { week: '2026-12-13', priority: 'High' }), /no such method: review/);
   });
 
@@ -200,6 +209,42 @@ test('guests, shares, and invitations', async t => {
     assert.equal(log.length, 1);
     assert.equal(log[0][1], sha256(key));
     assert.equal(log[0][2], 'note');
+  });
+
+  await t.test("Horton's log: every call a guest makes is noted, to its blame, before it's delivered", () => {
+    const { calls, log, share, E } = story();
+    const { s: key } = E(share(2, 'claude', 'review').swiss).accept();
+    const id = sha256(key);
+    E(key).list();
+    E(key, ['review']).list({ search: 'roof' });
+    E(key, ['review']).get('p1');
+    E(key, ['review']).note('p1', 'called the adjuster');
+    assert.throws(() => E(key, ['review']).review('p1', 'next week'), /review: expected/);
+    E(key, ['review']).__getMethodNames__(); // answered by invoke_, not delivered
+    assert.throws(() => E(key, ['review']).nonesuch(), /no such method/);
+    assert.deepEqual(
+      calls.slice(1).map(([when, ...rest]) => [plain(when), ...rest]),
+      [
+        ['2026-12-04T18:00:00.000Z', 'claude', id, '', 'list', '[]'],
+        ['2026-12-04T18:00:00.000Z', 'claude', id, 'review', 'list', '[{"search":"roof"}]'],
+        ['2026-12-04T18:00:00.000Z', 'claude', id, 'review', 'get', '["p1"]'],
+        ['2026-12-04T18:00:00.000Z', 'claude', id, 'review', 'note', '["p1","called the adjuster"]'],
+        ['2026-12-04T18:00:00.000Z', 'claude', id, 'review', 'review', '["p1","next week"]'],
+      ],
+    );
+    assert.equal(log.length, 1, "the write's before and after are in the Log, as before");
+    E(key, ['review']).note('p1', 'x'.repeat(2000));
+    assert.equal(calls.at(-1)[5].length, 1000, 'args are clipped');
+  });
+
+  await t.test('without a Calls sheet, no call of a guest goes through', () => {
+    const shares = [[...src.SHARES.hd], ['claude', 'projects', 'g1', '', '', '']];
+    const target = { list: () => assert.fail('delivered without a note') };
+    const table = { grant: () => target, describe: () => ({ kind: 'calendar' }) };
+    const guest = src.guestRowType_({ shares: sheetOf(shares), calls: null, now: () => new Date() })
+      .revive(name => ({ guest: 'claude' })[name], 'id1', table);
+    assert.throws(() => guest.list(), /no Calls sheet: a guest's calls are noted, so none without it/);
+    assert.throws(() => guest.lookup('projects').list(), /no Calls sheet/);
   });
 
   await t.test('a share ends when it expires, or Dan revokes it, its grant, or the guest', () => {
@@ -256,7 +301,8 @@ test('guests, shares, and invitations', async t => {
     const names = makeKeyring({ secretTool });
     const inbox = makeKeyring({ secretTool, service: 'gcaps-inbox' });
     const sent = [];
-    const agent = makeGuest({ names, inbox, fetch, outbox: async r => void sent.push(r) });
+    const noted = [];
+    const agent = makeGuest({ names, inbox, fetch, outbox: async r => void sent.push(r), note: async r => void noted.push(r) });
     await give(`${base}#s=${share(3, 'claude', 'projects').swiss}`, { inbox, fetch });
     assert.deepEqual((await agent.view()).messages, [
       { number: 1, from: 'host', strings: ['as claude: projects (calendar Projects, read, projects style)'], edgeNames: ['invitation'] },
@@ -280,6 +326,12 @@ test('guests, shares, and invitations', async t => {
     const got = await agent.eval({ source: 'E(p).get("p1")', codeNames: ['p'], petNames: [['dan', 'review']] });
     assert.equal(got.id, 'p1');
     await assert.rejects(agent.eval({ source: 'E(p).list()', codeNames: ['p'], petNames: ['dan//x'] }), /not a name or a path/);
+    // Horton's log on the agent's side: what it asked of whom
+    assert.deepEqual(noted, [
+      { asked: 'dan', path: [], method: 'list', args: [] },
+      { asked: 'dan', path: ['projects'], method: 'list', args: [] },
+      { asked: 'dan', path: ['review'], method: 'get', args: ['p1'] },
+    ]);
     await assert.rejects(agent.forget({ name: 'dan/projects' }), /the host's name; ask the host to revoke it, or forget dan/);
     assert.deepEqual(await agent.send({ to: 'dan', strings: ['May I have mail too?'] }), { sent: true });
     await assert.rejects(agent.send({ to: 'fred', strings: ['hi'] }), /not one of your hosts \(dan\)/);

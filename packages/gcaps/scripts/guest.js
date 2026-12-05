@@ -63,8 +63,9 @@ const messageName = number => {
  * @param {Pick<ReturnType<typeof makeKeyring>, 'lookup' | 'list' | 'clear'>} powers.inbox invitations given to it, unadopted
  * @param {typeof fetch} powers.fetch
  * @param {(record: object) => Promise<void>} powers.outbox where messages to the host go
+ * @param {(record: object) => Promise<void>} powers.note the agent's side of Horton's log: each call it asks a host for, before it's sent
  */
-export const makeGuest = ({ names, inbox, fetch, outbox }) => {
+export const makeGuest = ({ names, inbox, fetch, outbox, note }) => {
   return freeze({
     /**
      * your names, and your messages; under each host, the names it
@@ -81,7 +82,9 @@ export const makeGuest = ({ names, inbox, fetch, outbox }) => {
         if (!HOST.test(about)) continue;
         try {
           /** @type {{ name: string, grant: unknown }[]} */
-          const shared = await makeCall(await names.lookup(name), fetch)('list');
+          const webkey = await names.lookup(name);
+          await note({ asked: name, path: [], method: 'list', args: [] });
+          const shared = await makeCall(webkey, fetch)('list');
           for (const s of shared) mine.push({ name: `${name}/${s.name}`, about: aboutGrant(s.grant) });
         } catch (e) {
           mine.push({ name: `${name}/`, about: `can't list: ${e instanceof Error ? e.message : String(e)}` });
@@ -106,7 +109,9 @@ export const makeGuest = ({ names, inbox, fetch, outbox }) => {
       const ix = codeNames.indexOf(codeName);
       if (ix < 0) throw Error(`eval: ${codeName} is not in codeNames`);
       const [first, path] = parsePath(petNames[ix]);
-      return makeCall(await names.lookup(first), fetch, path)(method, args);
+      const webkey = await names.lookup(first);
+      await note({ asked: first, path, method, args });
+      return makeCall(webkey, fetch, path)(method, args);
     },
 
     /**

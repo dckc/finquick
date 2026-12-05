@@ -70,7 +70,7 @@ test('an agent as a guest', async t => {
     const inbox = makeKeyring({ secretTool, service: 'gcaps-inbox' });
     const { fetch, posts } = fakeGcaps();
     const sent = [];
-    const guest = makeGuest({ names, inbox, fetch, outbox: async r => void sent.push(r) });
+    const guest = makeGuest({ names, inbox, fetch, outbox: async r => void sent.push(r), note: async () => {} });
     const tools = Object.fromEntries(TOOLS.map(({ name }) => [name, args => guest[name](args)]));
     /** run the server over these tool calls; answers, in order */
     const mcp = async calls => {

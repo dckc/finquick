@@ -126,14 +126,17 @@ export const serve = async ({ lines, write, tools }) => {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const secretTool = makeSecretTool(spawn);
   const dir = `${process.env.XDG_STATE_HOME || `${homedir()}/.local/state`}/gcaps`;
+  /** @param {string} file */
+  const appendTo = file => async (/** @type {object} */ record) => {
+    await mkdir(dir, { recursive: true });
+    await appendFile(`${dir}/${file}`, `${JSON.stringify({ at: new Date().toISOString(), ...record })}\n`);
+  };
   const guest = makeGuest({
     names: makeKeyring({ secretTool }),
     inbox: makeKeyring({ secretTool, service: 'gcaps-inbox' }),
     fetch,
-    outbox: async record => {
-      await mkdir(dir, { recursive: true });
-      await appendFile(`${dir}/outbox.jsonl`, `${JSON.stringify({ at: new Date().toISOString(), ...record })}\n`);
-    },
+    outbox: appendTo('outbox.jsonl'),
+    note: appendTo('calls.jsonl'),
   });
   serve({
     lines: createInterface({ input: process.stdin, crlfDelay: Infinity }),

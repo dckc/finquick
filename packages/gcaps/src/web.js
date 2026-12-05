@@ -125,7 +125,11 @@ function webCapTable_({
           withLock,
         }),
       },
-      { sheetName: GUESTS.sheetName, sheet: sheet(GUESTS.sheetName), rowType: guestRowType_({ shares: sheet(SHARES.sheetName), now }) },
+      {
+        sheetName: GUESTS.sheetName,
+        sheet: sheet(GUESTS.sheetName),
+        rowType: guestRowType_({ shares: sheet(SHARES.sheetName), calls: sheet(CALLS.sheetName), now }),
+      },
     ],
   });
 }

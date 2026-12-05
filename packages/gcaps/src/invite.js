@@ -8,6 +8,16 @@ const GUESTS = freeze({ sheetName: 'Guests', hd: freeze(['id', 'guest', 'note', 
 /** what the host shares with whom: the DAG's edges, from a guest to a grant */
 const SHARES = freeze({ sheetName: 'Shares', hd: freeze(['guest', 'name', 'grant', 'expires', 'note', 'created']) });
 
+/**
+ * Horton's log, on the host's side: a row per call a guest makes, noted
+ * before it's delivered, whatever the method; reads and writes alike.
+ * (The Log sheet keeps a write's before and after, for undo.)
+ */
+const CALLS = freeze({ sheetName: 'Calls', hd: freeze(['when', 'guest', 'id', 'name', 'method', 'args']) });
+
+/** a call's args, as the Calls sheet keeps them: JSON, clipped */
+const ARGS_MAX_ = 1000;
+
 const INVITATIONS = freeze({
   sheetName: 'Invitations',
   hd: freeze(['id', 'guest', 'parent', 'note', 'created', 'spent']),
@@ -216,40 +226,76 @@ const invitationRowType_ = ({ invitations, guests, shares, digest, random, now, 
   });
 
 /**
+ * Horton's stub: how a guest reaches a grant, and is held responsible.
+ * It has the grant's methods, each noting the call, then delivering it.
+ * Answers are data (invoke_ refuses references), so nothing else needs
+ * wrapping.
+ *
+ * @param {(method: string, args: unknown[]) => void} note
+ * @param {object} target
+ */
+const makeStub_ = (note, target) => {
+  const methods = /** @type {Record<string, unknown>} */ (target);
+  return freeze(
+    Object.fromEntries(
+      Object.keys(methods).flatMap(method => {
+        const fn = methods[method];
+        if (typeof fn !== 'function') return [];
+        /** @param {unknown[]} args */
+        const deliver = (...args) => {
+          note(method, args);
+          return fn(...args);
+        };
+        return [[method, deliver]];
+      }),
+    ),
+  );
+};
+
+/**
  * Guests rows, revived by the channel key: what the host shares with
- * this guest, by name. Clearing the guest's id ends it all; clearing a
- * share's row, or its grant's id, ends that one.
+ * this guest, by name. Every call is noted in Calls, to the guest's
+ * blame, as Horton's stubs do; without a Calls sheet, none goes through.
+ * Clearing the guest's id ends it all; clearing a share's row, or its
+ * grant's id, ends that one.
  *
  * @param {object} powers
  * @param {Pick<WebkeysSheet, 'getDataRange'> | null} powers.shares
+ * @param {LogSheet | null} powers.calls
  * @param {() => Date} powers.now
  * @returns {RowType_}
  */
-const guestRowType_ = ({ shares, now }) =>
+const guestRowType_ = ({ shares, calls, now }) =>
   freeze({
     revive(field, id, table) {
       if (!shares) return null;
       const sh = shares;
       const guest = String(field('guest'));
+      /** @param {string} name what the guest called it by; '' for the channel itself */
+      const noter = name => /** @param {string} method @param {unknown[]} args */ (method, args) => {
+        if (!calls) throw Error(`no ${CALLS.sheetName} sheet: a guest's calls are noted, so none without it`);
+        calls.appendRow([now(), guest, id, name, method, JSON.stringify(args).slice(0, ARGS_MAX_)]);
+      };
+      const list = () =>
+        sharesOf_(sh, guest, now()).flatMap(({ name, grant }) => {
+          try {
+            return [{ name, grant: table.describe(grant) }];
+          } catch {
+            return []; // its grant was revoked
+          }
+        });
       return freeze({
         /** the names shared with you, and what each reaches */
-        list() {
-          return sharesOf_(sh, guest, now()).flatMap(({ name, grant }) => {
-            try {
-              return [{ name, grant: table.describe(grant) }];
-            } catch {
-              return []; // its grant was revoked
-            }
-          });
-        },
+        list: makeStub_(noter(''), { list }).list,
         /**
-         * what a name designates; its writes are logged as this guest's
+         * what a name designates, as a stub: its calls are noted, and
+         * its writes logged, as this guest's
          * @param {unknown} name
          */
         lookup(name) {
           const it = sharesOf_(sh, guest, now()).find(s => s.name === name);
           if (!it) throw Error(`no such name: ${String(name)}`);
-          return table.grant(it.grant, id);
+          return makeStub_(noter(it.name), table.grant(it.grant, id));
         },
       });
     },
