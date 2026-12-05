@@ -56,4 +56,4 @@ The agent holds petnames; the secrets stay in the XDG Secret Service.
 An agent with a shell as you can still run `secret-tool lookup`
 itself: this keeps secrets off the easy path, but doesn't confine it.
 
-Design, the sheets, and testing: [CONTRIBUTING.md](CONTRIBUTING.md).
+How it fits together, and how to test it: [CONTRIBUTING.md](CONTRIBUTING.md).

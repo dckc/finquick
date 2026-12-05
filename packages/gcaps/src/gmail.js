@@ -5,6 +5,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+/**
+ * Mail grants (named before grants were reached only by guests): a row's
+ * Gmail query says which threads it shows. Editing the query steers it;
+ * clearing the query, or the id, stops it.
+ */
 const WEBKEYS = freeze({ sheetName: 'Webkeys', hd: freeze(['id', 'query', 'note', 'created']) });
 
 const MAX_THREADS = 100;

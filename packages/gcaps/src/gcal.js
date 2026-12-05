@@ -5,6 +5,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+/**
+ * Calendar grants: a row per grant, one calendar by name (a drop-down of
+ * the Calendar list), with `write` and `projects style` checkboxes.
+ * `calendarId` (hidden) is recorded when the row gets its id.
+ */
 const CALENDARS = freeze({
   sheetName: 'Calendars',
   hd: freeze(['id', 'calendar', 'write', 'projects style', 'note', 'created', 'calendarId']),
@@ -13,6 +18,11 @@ const CALENDARS = freeze({
 
 const CALENDAR_LIST = freeze({ sheetName: 'Calendar list', hd: freeze(['name', 'id']) });
 
+/**
+ * A row per write, made before the write is sent, with the event's
+ * before and after, for undo; `webkey` is the caller's id (a guest's).
+ * Without this sheet, nothing writes.
+ */
 const LOG = freeze({
   sheetName: 'Log',
   hd: freeze(['when', 'webkey', 'method', 'event', 'before', 'after']),

@@ -3,9 +3,17 @@
  * @file Guests: the host shares grants with a guest by name, and notes each call to the guest's blame (Horton). An invitation, spent once, introduces a guest.
  */
 
+/**
+ * A row per guest; its `id` is its channel key's hash, once it accepts.
+ * Clearing the id ends the guest, and all it was shared.
+ */
 const GUESTS = freeze({ sheetName: 'Guests', hd: freeze(['id', 'guest', 'note', 'created']) });
 
-/** what the host shares with whom: the DAG's edges, from a guest to a grant */
+/**
+ * What the host shares with whom, the DAG's edges: a guest sees a grant
+ * as `name`. Clearing the row ends the share; a blank `expires` lasts
+ * until then, and one that isn't a date fails closed.
+ */
 const SHARES = freeze({ sheetName: 'Shares', hd: freeze(['guest', 'name', 'grant', 'expires', 'note', 'created']) });
 
 /**
@@ -18,6 +26,10 @@ const CALLS = freeze({ sheetName: 'Calls', hd: freeze(['when', 'guest', 'id', 'n
 /** a call's args, as the Calls sheet keeps them: JSON, clipped */
 const ARGS_MAX_ = 1000;
 
+/**
+ * A row per invitation: the guest it introduces, the one it was claimed
+ * from (`parent`), and how and when it was spent.
+ */
 const INVITATIONS = freeze({
   sheetName: 'Invitations',
   hd: freeze(['id', 'guest', 'parent', 'note', 'created', 'spent']),
