@@ -45,3 +45,32 @@ export const makeCall = (webkey, fetch) => {
     return reply.ok;
   };
 };
+
+/**
+ * Spend an invitation for a session, as its holder: see what it's for,
+ * and if confirm says yes, claim it (so the one who passed it along
+ * can't use it too), then accept the fresh one. The session's webkey is
+ * the answer, for the holder to keep; the invitations are spent.
+ *
+ * @param {string} invitation a webkey for an Invitations row
+ * @param {object} io
+ * @param {typeof fetch} io.fetch
+ * @param {(amount: unknown) => Promise<boolean>} io.confirm
+ */
+export const acceptInvitation = async (invitation, { fetch, confirm }) => {
+  const { base } = parseWebkey(invitation);
+  const call = makeCall(invitation, fetch);
+  const amount = await call('getAmountOf');
+  if (!(await confirm(amount))) throw Error('declined; the invitation is unspent');
+  const { s: claimed } = await call('claim');
+  const ours = makeCall(`${base}#s=${claimed}`, fetch);
+  let reply;
+  try {
+    reply = await ours('accept');
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    throw Error(`claimed, but not accepted (${why}); ask for a new invitation`);
+  }
+  const { s, expires } = reply;
+  return { amount, session: `${base}#s=${s}`, expires };
+};

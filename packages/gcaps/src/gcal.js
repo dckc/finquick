@@ -189,6 +189,21 @@ const calendarRevive_ = (listSheet, make) => (field, webkey) => {
 };
 
 /**
+ * For an invitation's amount: what a Calendars row reaches. Write
+ * without projects style is read-only, as calendarRevive_ has it.
+ * @param {(name: string) => unknown} field
+ */
+const calendarDescribe_ = field => {
+  const projectsStyle = field('projects style') === true;
+  return {
+    kind: 'calendar',
+    calendar: String(field('calendar')).trim(),
+    projectsStyle,
+    write: projectsStyle && field('write') === true,
+  };
+};
+
+/**
  * What a Calendars webkey can do: read its calendar's events; with write
  * (projects style), review and note them. Every write is logged first,
  * under a lock, so a Log row may record a write whose send then failed;

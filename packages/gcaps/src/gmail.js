@@ -145,3 +145,8 @@ const mailPrepare_ = (field, rowNum) => {
   return {};
 };
 
+/**
+ * For an invitation's amount: what a Webkeys row reaches.
+ * @param {(name: string) => unknown} field
+ */
+const mailDescribe_ = field => ({ kind: 'mail', query: String(field('query')).trim() });

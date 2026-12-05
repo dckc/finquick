@@ -9,22 +9,23 @@
     </style>
   </head>
   <body>
-    <!-- The webkey is never shown: it goes to the clipboard or a file. Its
-         robot and id (in the sheet too) say which row it is. -->
+    <!-- The webkey or invitation is never shown: it goes to the clipboard
+         or a file. Its robot and id (in the sheet too) say which row it is. -->
     <div class="key">
       <span id="robot" data-id="<?= id ?>"></span>
       <code><?= base ?>#s=••••••••</code>
     </div>
-    <p>Row id <code><?= id.slice(0, 8) ?></code>…; this webkey isn't shown, here or again.</p>
+    <p>Row id <code><?= id.slice(0, 8) ?></code>…; this <?= what ?> isn't shown, here or again.<?
+      if (what === 'invitation') { ?> It works once.<? } ?></p>
     <p>
       <button id="copy">Copy</button>
       <button id="save">Download</button>
       <span id="status"></span>
     </p>
-    <input type="hidden" id="key" value="<?= webkey ?>" />
+    <input type="hidden" id="key" value="<?= webkey ?>" data-what="<?= what ?>" />
     <?!= hashicon ?>
     <script>
-      const key = document.getElementById('key').value;
+      const { value: key, dataset: { what } } = document.getElementById('key');
       const robot = document.getElementById('robot');
       const status = document.getElementById('status');
       const say = (text, bad) => {
@@ -51,7 +52,7 @@
       document.getElementById('save').onclick = () => {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([`${key}\n`], { type: 'text/plain' }));
-        a.download = `webkey-${robot.dataset.id.slice(0, 8)}.webkey`;
+        a.download = `${what}-${robot.dataset.id.slice(0, 8)}.webkey`;
         a.click();
         say('Downloaded; chmod 600 it.');
       };

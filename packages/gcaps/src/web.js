@@ -53,13 +53,15 @@ function invoke(s, method, args, io) {
 /**
  * The capability table over the spreadsheet where mint was (script
  * property spreadsheet): Webkeys rows for mail, Calendars rows for
- * calendars, with what each reaches. Private (its name ends
+ * calendars, with what each reaches; Invitations and Sessions rows,
+ * which point at those. Private (its name ends
  * in _), so google.script.run can't call it.
  *
  * @param {object} io
  * @param {GoogleAppsScript.Utilities.Utilities} [io.utilities]
  * @param {(s: string) => number[]} [io.digest]
  * @param {(bytes: number[]) => string} [io.base64]
+ * @param {() => string} [io.random] a new swiss number, for invitations and sessions
  * @param {GoogleAppsScript.Properties.Properties} [io.props]
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} [io.doc]
  * @param {GmailReader} [io.gmail]
@@ -72,6 +74,7 @@ function webCapTable_({
   utilities = Utilities,
   digest = s => utilities.computeDigest(utilities.DigestAlgorithm.SHA_256, s, utilities.Charset.UTF_8),
   base64 = bytes => utilities.base64Encode(bytes),
+  random = () => (utilities.getUuid() + utilities.getUuid()).replace(/-/g, ''), // v4 UUIDs: 244 random bits
   props = PropertiesService.getScriptProperties(),
   doc = SpreadsheetApp.openById(props.getProperty('spreadsheet') || ''),
   gmail = Gmail,
@@ -97,15 +100,29 @@ function webCapTable_({
       {
         sheetName: WEBKEYS.sheetName,
         sheet: sheet(WEBKEYS.sheetName),
-        rowType: { revive: mailRevive_(query => makeMailQuery_({ gmail, base64 }, query)) },
+        rowType: { revive: mailRevive_(query => makeMailQuery_({ gmail, base64 }, query)), describe: mailDescribe_ },
       },
       {
         sheetName: CALENDARS.sheetName,
         sheet: sheet(CALENDARS.sheetName),
         rowType: {
           revive: calendarRevive_(sheet(CALENDAR_LIST.sheetName), row => makeCalendarCap_(powers, row)),
+          describe: calendarDescribe_,
         },
       },
+      {
+        sheetName: INVITATIONS.sheetName,
+        sheet: sheet(INVITATIONS.sheetName),
+        rowType: invitationRowType_({
+          invitations: sheet(INVITATIONS.sheetName),
+          sessions: sheet(SESSIONS.sheetName),
+          digest,
+          random,
+          now,
+          withLock,
+        }),
+      },
+      { sheetName: SESSIONS.sheetName, sheet: sheet(SESSIONS.sheetName), rowType: sessionRowType_({ now }) },
     ],
   });
 }

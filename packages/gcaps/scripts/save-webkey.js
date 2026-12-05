@@ -34,7 +34,7 @@ export const saveWebkey = async (text, file, { fs }) => {
  * @param {(s: string) => void} prompt
  * @returns {Promise<string>}
  */
-const readHidden = (stdin, prompt) =>
+export const readHidden = (stdin, prompt) =>
   new Promise((resolve, reject) => {
     let text = '';
     if (!stdin.isTTY) {

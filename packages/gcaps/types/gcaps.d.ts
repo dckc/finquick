@@ -58,6 +58,9 @@ interface LogSheet {
   appendRow(row: unknown[]): unknown;
 }
 
+/** A sheet the web app adds rows to and marks: Invitations, Sessions. */
+interface RowsSheet extends WebkeysSheet, LogSheet {}
+
 /** An event's start or end: date for all-day events, dateTime otherwise. */
 interface CalendarEventTime {
   date?: string;

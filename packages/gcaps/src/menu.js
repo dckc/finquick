@@ -7,6 +7,7 @@
  */
 function onOpen(_e, { ui = SpreadsheetApp.getUi() } = {}) {
   ui.createMenu('Webkeys')
+    .addItem('Invite a holder to the selected row', 'inviteSelectedRow')
     .addItem('Mint webkey for selected row', 'mintSelectedRow')
     .addItem('Set up Calendars sheet', 'setupCalendars')
     .addToUi();
@@ -48,6 +49,75 @@ function mintSelectedRow(_nonce, {
     ui.alert(`Made a ${WEBKEYS.sheetName} sheet. Put a Gmail query and a note in a row, select it, and mint again.`);
     return;
   }
+  const { sheet, sheetName, rowNum, prepare } = selectedGrant_(doc);
+  props.setProperty('spreadsheet', doc.getId()); // where the web app finds the table
+  const minter = makeMinter_({ sheet, sheetName, digest, random, now, prepare });
+  const { swiss } = minter.mint(rowNum);
+  showSecret_({ ui, html, digest, webAppUrl, swiss, what: 'webkey' });
+}
+
+/**
+ * Invite a holder (an agent's holder, say) to the selected row of the
+ * Webkeys or Calendars sheet: a one-time invitation, to copy or download,
+ * never shown. Its holder spends it for a session of their own, which
+ * the Sessions sheet lists. A row without an id gets one, with no
+ * webkey of its own.
+ *
+ * @param {unknown} _nonce
+ * @param {object} io
+ * @param {GoogleAppsScript.Base.Ui} [io.ui]
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} [io.doc]
+ * @param {GoogleAppsScript.Utilities.Utilities} [io.utilities]
+ * @param {(s: string) => number[]} [io.digest]
+ * @param {() => string} [io.random]
+ * @param {() => Date} [io.now]
+ * @param {GoogleAppsScript.Properties.Properties} [io.props]
+ * @param {string | null} [io.webAppUrl] as for mintSelectedRow
+ * @param {GoogleAppsScript.HTML.HtmlService} [io.html]
+ */
+function inviteSelectedRow(_nonce, {
+  ui = SpreadsheetApp.getUi(),
+  doc = SpreadsheetApp.getActive(),
+  utilities = Utilities,
+  digest = s => utilities.computeDigest(utilities.DigestAlgorithm.SHA_256, s, utilities.Charset.UTF_8),
+  random = () => (utilities.getUuid() + utilities.getUuid()).replace(/-/g, ''), // v4 UUIDs: 244 random bits
+  now = () => new Date(),
+  props = PropertiesService.getScriptProperties(),
+  webAppUrl = props.getProperty('webAppUrl'),
+  html = HtmlService,
+} = {}) {
+  asOwner_();
+  if (!webAppUrl) throw Error("Set script property webAppUrl to the deployment's /exec URL.");
+  const { sheet, sheetName, rowNum, prepare } = selectedGrant_(doc);
+  /** @param {string} question */
+  const ask = question => {
+    const it = ui.prompt('Invite', question, ui.ButtonSet.OK_CANCEL);
+    return it.getSelectedButton() === ui.Button.OK ? it.getResponseText().trim() : null;
+  };
+  const holder = ask('Who is it for? (a name, for the Sessions sheet)');
+  if (!holder) return;
+  const daysText = ask('Session lifetime in days (blank: until revoked)');
+  if (daysText === null) return;
+  const days = daysOf_(daysText);
+  for (const { sheetName: name, hd } of [INVITATIONS, SESSIONS]) {
+    if (!doc.getSheetByName(name)) doc.insertSheet(name).appendRow([...hd]);
+  }
+  const invitations = doc.getSheetByName(INVITATIONS.sheetName);
+  if (!invitations) throw Error(`no ${INVITATIONS.sheetName} sheet`);
+  props.setProperty('spreadsheet', doc.getId());
+  const grant = makeMinter_({ sheet, sheetName, digest, random, now, prepare }).grantId(rowNum);
+  const { rows, col } = readTable_(sheet, sheetName);
+  const note = String(rows[rowNum - 2][col('note')]);
+  const { swiss } = makeInviter_({ sheet: invitations, digest, random, now }).invite({ grant, holder, days, note });
+  showSecret_({ ui, html, digest, webAppUrl, swiss, what: 'invitation' });
+}
+
+/**
+ * The one selected row of the Webkeys or Calendars sheet, and how to
+ * check it before it gets an id.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} doc
+ */
+const selectedGrant_ = doc => {
   const selected = doc.getActiveRange();
   const sheetName = selected ? selected.getSheet().getName() : '';
   const prepare =
@@ -57,16 +127,29 @@ function mintSelectedRow(_nonce, {
   if (!selected || !prepare || selected.getNumRows() !== 1) {
     throw Error(`Select one row of the ${WEBKEYS.sheetName} or ${CALENDARS.sheetName} sheet.`);
   }
-  props.setProperty('spreadsheet', doc.getId()); // where the web app finds the table
-  const minter = makeMinter_({ sheet: selected.getSheet(), sheetName, digest, random, now, prepare });
-  const { swiss } = minter.mint(selected.getRow());
+  return { sheet: selected.getSheet(), sheetName, rowNum: selected.getRow(), prepare };
+};
+
+/**
+ * The dialog that hands over a secret: copy or download, never shown; a
+ * robot drawn from its id says which it is.
+ * @param {object} it
+ * @param {GoogleAppsScript.Base.Ui} it.ui
+ * @param {GoogleAppsScript.HTML.HtmlService} it.html
+ * @param {(s: string) => number[]} it.digest
+ * @param {string} it.webAppUrl
+ * @param {string} it.swiss
+ * @param {'webkey' | 'invitation'} it.what
+ */
+const showSecret_ = ({ ui, html, digest, webAppUrl, swiss, what }) => {
   const page = html.createTemplateFromFile('mint');
   page.webkey = `${webAppUrl}#s=${swiss}`;
   page.base = webAppUrl;
   page.id = webkeyId_(digest, swiss);
+  page.what = what;
   page.hashicon = html.createHtmlOutputFromFile('hashicon').getContent();
-  ui.showModalDialog(page.evaluate().setWidth(520).setHeight(200), 'Webkey');
-}
+  ui.showModalDialog(page.evaluate().setWidth(520).setHeight(200), what === 'webkey' ? 'Webkey' : 'Invitation');
+};
 
 /**
  * List my calendars in the Calendar list sheet, and make the Calendars

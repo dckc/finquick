@@ -36,4 +36,18 @@ cache:
 key:
 	node scripts/save-webkey.js $(KEY)
 
-.PHONY: test typecheck create push deploy cache key
+# make accept NAME=projects-ro: paste an invitation, unseen; see what
+# it's for; on a yes, its session's webkey goes into the keyring as NAME
+accept:
+	node scripts/accept.js $(NAME)
+
+# the keyring's gcaps names, and what each is for; never the secrets
+keys:
+	node scripts/keyring.js list
+
+# make import NAME=fin-agent KEY=~/dmfin/.tmp/keys/fin-agent.webkey:
+# a webkey file into the keyring; then delete the file
+import:
+	node scripts/keyring.js import $(NAME) $(KEY)
+
+.PHONY: test typecheck create push deploy cache key accept keys import

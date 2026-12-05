@@ -133,6 +133,25 @@ const makeCapTable_ = ({ sheets, digest }) => {
  */
 const makeMinter_ = ({ sheet, sheetName, digest, random, now, prepare }) => {
   if (!sheet) throw Error(`no ${sheetName} sheet`);
+  /** @param {number} rowNum */
+  const readRow = rowNum => {
+    const { rows, col } = readTable_(sheet, sheetName);
+    const row = rowNum >= 2 ? rows[rowNum - 2] : undefined;
+    if (!row) throw Error(`row ${rowNum}: not a ${sheetName} row`);
+    return { row, col };
+  };
+  /** @param {number} rowNum */
+  const fill = rowNum => {
+    const { row, col } = readRow(rowNum);
+    const cells = prepare(name => row[col(name)], rowNum);
+    if (row[col('id')]) throw Error(`row ${rowNum} has a webkey; clear its id to make a new one`);
+    const swiss = random();
+    const id = webkeyId_(digest, swiss);
+    for (const [name, value] of Object.entries(cells)) sheet.getRange(rowNum, col(name) + 1).setValue(value);
+    sheet.getRange(rowNum, col('id') + 1).setValue(id);
+    sheet.getRange(rowNum, col('created') + 1).setValue(now()); // a Date: Sheets stores a date-time, not text
+    return { swiss, id };
+  };
   return freeze({
     /**
      * give a row that's ready (and has no id yet) an id; the swiss number
@@ -140,16 +159,18 @@ const makeMinter_ = ({ sheet, sheetName, digest, random, now, prepare }) => {
      * @param {number} rowNum 1-based, as in the sheet
      */
     mint(rowNum) {
-      const { rows, col } = readTable_(sheet, sheetName);
-      const row = rowNum >= 2 ? rows[rowNum - 2] : undefined;
-      if (!row) throw Error(`row ${rowNum}: not a ${sheetName} row`);
-      const cells = prepare(name => row[col(name)], rowNum);
-      if (row[col('id')]) throw Error(`row ${rowNum} has a webkey; clear its id to make a new one`);
-      const swiss = random();
-      for (const [name, value] of Object.entries(cells)) sheet.getRange(rowNum, col(name) + 1).setValue(value);
-      sheet.getRange(rowNum, col('id') + 1).setValue(webkeyId_(digest, swiss));
-      sheet.getRange(rowNum, col('created') + 1).setValue(now()); // a Date: Sheets stores a date-time, not text
+      const { swiss } = fill(rowNum);
       return { swiss };
+    },
+    /**
+     * the row's id, for invitations to point at; a row without one gets
+     * one, whose swiss number nobody keeps, so it has no webkey of its own
+     * @param {number} rowNum 1-based, as in the sheet
+     */
+    grantId(rowNum) {
+      const { row, col } = readRow(rowNum);
+      const id = String(row[col('id')] || '');
+      return id || fill(rowNum).id;
     },
   });
 };

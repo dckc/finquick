@@ -38,6 +38,10 @@ Who holds what:
 - **A calendar webkey's holder** can list and get its calendar's events,
   narrowed by search and date; and, if its row allows, review and note
   them. Nothing else: not other calendars, not the list of them.
+- **An invitation's holder** can see what it's for, and spend it, once,
+  for a session. It reaches nothing else.
+- **A session's holder** has what its grant row has, until the session
+  expires, or the grant's id is cleared.
 
 ## Set up
 
@@ -159,7 +163,39 @@ node scripts/gcal.js KEY review EVENT_ID 2026-12-13 High
 node scripts/gcal.js KEY note EVENT_ID 'called the adjuster'
 ```
 
+## Invitations
+
+A webkey goes wherever it's copied, and works until revoked. An
+**invitation** is spent once, so a copy left behind after it's
+spent is harmless. Its holder (an agent's holder, say: the program that
+keeps secrets so the agent needn't) spends it for a **session**, whose
+key goes only to them.
+
+1. Select a row of Webkeys or Calendars, and pick **Webkeys > Invite a
+   holder to the selected row**. Name the holder, and give the session
+   a lifetime in days, or none. Copy or Download the invitation; it
+   isn't shown.
+2. The holder runs `make accept NAME=projects-ro` and pastes it. They
+   see what it's for (calendar or query, read or write, days) and
+   answer. On a yes, it's claimed (swapped for a fresh one, so whoever
+   passed it along can't spend it too), then accepted; the session's
+   webkey goes into the keyring (the XDG Secret Service, as
+   `service gcaps petname projects-ro`), and works as the grant row's
+   webkey would. No file, nothing on screen. `make keys` lists the
+   keyring's gcaps names, and what each is for; `make import NAME=…
+   KEY=FILE` moves a webkey file into the keyring, after which the
+   file can go.
+
+The **Invitations** sheet keeps each invitation's grant, holder, and
+when it was spent; the **Sessions** sheet, each session's grant,
+holder, and expiry. Clearing a session's id ends it; clearing the grant
+row's id ends its sessions and invitations too. The Log names a
+session's writes by the session's id.
+
+An invitation answers as ERTP does for a payment: `getAmountOf()`,
+`claim()`, and `accept()`, the last two spending it. See `src/invite.js`.
+
 ## Test
 
-`make test` runs the stories (mail, and a weekly review) with node's
+`make test` runs the stories (mail, a weekly review, and invitations) with node's
 test runner; `make typecheck` checks `src/`.
