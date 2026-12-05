@@ -44,7 +44,7 @@ const WRITE = { ...READ_ONLY, write: true };
 
 test('guests, shares, and invitations', async t => {
   const names = [
-    'makeCapTable_', 'makeMinter_', 'makeHost_', 'invitationRowType_', 'guestRowType_', 'invoke_', 'resolve_', 'daysOf_',
+    'makeCapTable_', 'makeMinter_', 'makeHost_', 'ensureSheet_', 'invitationRowType_', 'guestRowType_', 'invoke_', 'resolve_', 'daysOf_',
     'calendarPrepare_', 'calendarRevive_', 'calendarDescribe_', 'makeCalendarCap_', 'INVITATIONS', 'GUESTS', 'SHARES',
   ];
   const src = await loadSrc({ readFile, readdir, vm }, names);
@@ -126,7 +126,7 @@ test('guests, shares, and invitations', async t => {
       return { ok: true, json: async () => plain(reply) };
     };
     const advance = days => (clock = new Date(clock.getTime() + days * 864e5));
-    return { calendars, invitations, guests, shares, log, calls, locks, share, E, fetch, advance };
+    return { calendars, invitations, guests, shares, log, calls, locks, share, E, fetch, advance, src };
   };
 
   await t.test('an invitation reaches nothing; its holder sees who they would be, and what is shared', () => {
@@ -285,6 +285,29 @@ test('guests, shares, and invitations', async t => {
     await assert.rejects(agent.send({ to: 'fred', strings: ['hi'] }), /not one of your hosts \(dan\)/);
     assert.deepEqual(sent, [{ to: 'dan', strings: ['May I have mail too?'] }]);
     assert.ok(![...items.values()].some(it => it.label.includes('swiss')), 'no label carries a secret');
+  });
+
+  await t.test("an Invitations sheet from before guests gets the new columns; its old rows fail closed", () => {
+    const old = [
+      ['id', 'grant', 'holder', 'days', 'note', 'created', 'spent'],
+      [sha256('old1'), sha256('g'), 'claude', 7, 'read only', '2026-12-03', ''],
+    ];
+    const grids = { Invitations: old };
+    const doc = {
+      getSheetByName: name => (grids[name] ? { ...sheetOf(grids[name]), getLastColumn: () => grids[name][0]?.length ?? 0 } : null),
+      insertSheet: name => sheetOf((grids[name] = [])),
+    };
+    for (const table of [src.GUESTS, src.SHARES, src.INVITATIONS]) src.ensureSheet_(doc, table);
+    assert.deepEqual(old[0], ['id', 'grant', 'holder', 'days', 'note', 'created', 'spent', 'guest', 'parent']);
+    assert.deepEqual(grids.Guests, [[...src.GUESTS.hd]]);
+    src.ensureSheet_(doc, src.INVITATIONS);
+    assert.equal(old[0].length, 9, 'once is enough');
+    // the story, on the upgraded sheet
+    const { invitations, share, E } = story();
+    invitations.splice(0, invitations.length, ...old.map(r => [...r]));
+    const { swiss } = share(3, 'claude', 'projects');
+    assert.equal(E(swiss).accept().guest, 'claude');
+    assert.throws(() => E('old1').getAmountOf(), /revoked: no such guest/);
   });
 
   await t.test('days: blank, or a positive whole number', () => {

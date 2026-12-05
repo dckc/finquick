@@ -101,9 +101,7 @@ function shareSelectedRow(_nonce, {
   const daysText = ask('For how many days? (blank: until revoked)');
   if (daysText === null) return;
   const days = daysOf_(daysText);
-  for (const { sheetName: s, hd } of [GUESTS, SHARES, INVITATIONS]) {
-    if (!doc.getSheetByName(s)) doc.insertSheet(s).appendRow([...hd]);
-  }
+  for (const table of [GUESTS, SHARES, INVITATIONS]) ensureSheet_(doc, table);
   /** @param {string} s */
   const rowsSheet = s => {
     const it = doc.getSheetByName(s);

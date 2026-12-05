@@ -38,6 +38,25 @@ const readTable_ = (sheet, sheetName) => {
 };
 
 /**
+ * A sheet with (at least) these columns: made, if it's missing; if it's
+ * there with an older header, the missing columns are added at the end.
+ * Its old rows have them blank.
+ *
+ * @param {{ getSheetByName(name: string): unknown, insertSheet(name: string): unknown }} doc
+ * @param {{ sheetName: string, hd: readonly string[] }} table
+ */
+const ensureSheet_ = (doc, { sheetName, hd }) => {
+  const found = /** @type {(RowsSheet & { getLastColumn(): number }) | null} */ (doc.getSheetByName(sheetName));
+  if (!found) {
+    /** @type {RowsSheet} */ (doc.insertSheet(sheetName)).appendRow([...hd]);
+    return;
+  }
+  const have = found.getLastColumn() ? readTable_(found, sheetName).hd : [];
+  const missing = hd.filter(name => !have.includes(name));
+  missing.forEach((name, i) => found.getRange(1, have.length + 1 + i).setValue(name));
+};
+
+/**
  * What a sheet's rows are, and how a row becomes the authority it
  * designates (null: no such webkey). A grant (mail, calendar) can
  * describe what it reaches; an invitation or a guest can't, since it
