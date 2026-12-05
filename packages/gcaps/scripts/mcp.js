@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+// @ts-check
+/**
+ * @file An MCP server (stdio): the guest ops of toybox's wallet and Endo's, for an agent as a guest of the gcaps holder. The agent holds names; the webkeys stay in the keyring.
+ *
+ * In Claude Code:
+ *   claude mcp add gcaps -- node ~/dmfin/finquick-gcal/packages/gcaps/scripts/mcp.js
+ */
+import { spawn } from 'node:child_process';
+import { appendFile, mkdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { createInterface } from 'node:readline';
+import { makeGuest } from './guest.js';
+import { makeKeyring, makeSecretTool } from './keyring.js';
+
+const { freeze } = Object;
+
+const number = { type: 'integer', description: 'a message number, from view' };
+
+export const TOOLS = freeze([
+  {
+    name: 'view',
+    description:
+      'Your names (each with what it reaches) and your messages. A message from your host may carry an invitation: adopt it to get a name.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'eval',
+    description:
+      "Evaluate source with your names in scope, as Endo's evaluate does: codeNames[i] in the source stands for petNames[i]. " +
+      'For now the source is one call, E(name).method(args), args as JSON: ' +
+      'source "E(p).list({\\"search\\": \\"roof\\"})", codeNames ["p"], petNames ["projects"]. ' +
+      'Ask what a name offers: E(p).__getMethodNames__(). ' +
+      'A calendar: list({search, from, through}), get(id); with write, review(id, {week, priority}) and note(id, text). ' +
+      'Mail: threads(refine), raw(id).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        source: { type: 'string' },
+        codeNames: { type: 'array', items: { type: 'string' } },
+        petNames: { type: 'array', items: { type: 'string' }, description: 'your names, one for each code name' },
+      },
+      required: ['source', 'codeNames', 'petNames'],
+    },
+  },
+  {
+    name: 'adopt',
+    description: 'Accept the invitation a message carries, and keep what it grants under a name of your choosing.',
+    inputSchema: {
+      type: 'object',
+      properties: { number, edgeName: { type: 'string', enum: ['invitation'] }, petName: { type: 'string' } },
+      required: ['number', 'petName'],
+    },
+  },
+  {
+    name: 'dismiss',
+    description: 'Drop a message; an invitation in it goes unspent.',
+    inputSchema: { type: 'object', properties: { number }, required: ['number'] },
+  },
+  {
+    name: 'forget',
+    description: 'Drop one of your names. What it granted stays until its owner revokes it.',
+    inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+  },
+  {
+    name: 'send',
+    description: 'A message to your host, in words: to ask for something you need, say what and why.',
+    inputSchema: {
+      type: 'object',
+      properties: { to: { type: 'string', enum: ['host'] }, strings: { type: 'array', items: { type: 'string' } } },
+      required: ['to', 'strings'],
+    },
+  },
+]);
+
+/**
+ * Answer MCP's JSON-RPC, a message a line: initialize, ping, tools/list,
+ * tools/call. A tool's failure is its answer, marked isError.
+ *
+ * @param {object} io
+ * @param {AsyncIterable<string>} io.lines
+ * @param {(line: string) => void} io.write
+ * @param {Record<string, (args: any) => Promise<unknown>>} io.tools
+ */
+export const serve = async ({ lines, write, tools }) => {
+  for await (const line of lines) {
+    if (!line.trim()) continue;
+    /** @type {{ id?: string | number, method?: string, params?: any }} */
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      write(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }));
+      continue;
+    }
+    const { id, method, params = {} } = msg;
+    if (id === undefined) continue; // a notification, such as notifications/initialized
+    /** @param {object} result */
+    const answer = result => write(JSON.stringify({ jsonrpc: '2.0', id, result }));
+    if (method === 'initialize') {
+      answer({
+        protocolVersion: params.protocolVersion || '2025-06-18',
+        capabilities: { tools: {} },
+        serverInfo: { name: 'gcaps', version: '0.2.0' },
+      });
+    } else if (method === 'ping') {
+      answer({});
+    } else if (method === 'tools/list') {
+      answer({ tools: TOOLS });
+    } else if (method === 'tools/call') {
+      const tool = Object.hasOwn(tools, params.name) ? tools[params.name] : null;
+      try {
+        if (!tool) throw Error(`no such tool: ${params.name}`);
+        const result = await tool(params.arguments || {});
+        answer({ content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] });
+      } catch (e) {
+        answer({ content: [{ type: 'text', text: e instanceof Error ? e.message : String(e) }], isError: true });
+      }
+    } else {
+      write(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message: `no such method: ${method}` } }));
+    }
+  }
+};
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const secretTool = makeSecretTool(spawn);
+  const dir = `${process.env.XDG_STATE_HOME || `${homedir()}/.local/state`}/gcaps`;
+  const guest = makeGuest({
+    names: makeKeyring({ secretTool }),
+    inbox: makeKeyring({ secretTool, service: 'gcaps-inbox' }),
+    fetch,
+    outbox: async record => {
+      await mkdir(dir, { recursive: true });
+      await appendFile(`${dir}/outbox.jsonl`, `${JSON.stringify({ at: new Date().toISOString(), ...record })}\n`);
+    },
+  });
+  serve({
+    lines: createInterface({ input: process.stdin, crlfDelay: Infinity }),
+    write: line => process.stdout.write(`${line}\n`),
+    tools: {
+      view: () => guest.view(),
+      eval: args => guest.eval(args),
+      adopt: args => guest.adopt(args),
+      dismiss: args => guest.dismiss(args),
+      forget: args => guest.forget(args),
+      send: args => guest.send(args),
+    },
+  }).catch(e => {
+    console.error(e.message);
+    process.exit(1);
+  });
+}

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeKeyring } from '../scripts/keyring.js';
-import { aboutAmount } from '../scripts/accept.js';
+import { aboutAmount } from '../scripts/webkey.js';
 
 const base = 'https://script.google.com/macros/s/DEPLOY/exec';
 const SECRET = 'sessionswiss';

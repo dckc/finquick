@@ -5,7 +5,7 @@
  */
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
-import { acceptInvitation } from './webkey.js';
+import { aboutAmount, acceptInvitation } from './webkey.js';
 import { readHidden } from './save-webkey.js';
 import { makeKeyring, makeSecretTool, PETNAME } from './keyring.js';
 
@@ -14,19 +14,6 @@ const HELP = `usage: accept.js NAME
 Paste an invitation; it isn't echoed. What it's for is shown, and on a
 yes it's spent for a session, whose webkey goes into the keyring as
 NAME (service gcaps petname NAME), for the gcaps MCP server to use.`;
-
-/**
- * An invitation's amount, as a keyring label says it.
- * @param {any} amount
- */
-export const aboutAmount = amount => {
-  const [{ grant, holder, days }] = amount.value;
-  const what =
-    grant.kind === 'calendar'
-      ? `calendar ${grant.calendar}, ${grant.write ? 'review and note' : 'read'}${grant.projectsStyle ? ', projects style' : ''}`
-      : `mail ${grant.query}`;
-  return `${what}; for ${holder}${days ? `, ${days} days` : ''}`;
-};
 
 /**
  * @param {string[]} argv

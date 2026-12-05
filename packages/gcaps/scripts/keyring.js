@@ -11,7 +11,6 @@ import { readFile } from 'node:fs/promises';
 
 const { freeze } = Object;
 
-const SERVICE = 'gcaps';
 export const PETNAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /**
@@ -23,8 +22,9 @@ export const PETNAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /**
  * @param {object} io
  * @param {SecretTool} io.secretTool
+ * @param {string} [io.service] whose items these are: gcaps (names), gcaps-inbox (messages)
  */
-export const makeKeyring = ({ secretTool }) => {
+export const makeKeyring = ({ secretTool, service = 'gcaps' }) => {
   /** @param {unknown} name */
   const check = name => {
     if (typeof name !== 'string' || !PETNAME.test(name)) {
@@ -33,7 +33,7 @@ export const makeKeyring = ({ secretTool }) => {
     return name;
   };
   /** @param {string} name */
-  const attrs = name => ['service', SERVICE, 'petname', name];
+  const attrs = name => ['service', service, 'petname', name];
 
   return freeze({
     /**
@@ -55,20 +55,32 @@ export const makeKeyring = ({ secretTool }) => {
      */
     async store(name, about, webkey) {
       const taken = await secretTool(['lookup', ...attrs(check(name))]);
-      if (taken.code === 0) throw Error(`${name} is taken; to reuse it: secret-tool clear service ${SERVICE} petname ${name}`);
-      const { code } = await secretTool(['store', `--label=${SERVICE} ${name}: ${about}`, ...attrs(name)], webkey);
+      if (taken.code === 0) throw Error(`${name} is taken`);
+      const { code } = await secretTool(['store', `--label=${service} ${name}: ${about}`, ...attrs(name)], webkey);
       if (code !== 0) throw Error(`secret-tool store: exit ${code}`);
     },
 
     /** petnames, and what each is for, from the labels; secret lines are dropped as they're read */
     async list() {
-      const { stdout } = await secretTool(['search', '--all', 'service', SERVICE]);
-      const label = new RegExp(`^label = ${SERVICE} (${PETNAME.source.slice(1, -1)}): (.*)$`);
+      const { stdout } = await secretTool(['search', '--all', 'service', service]);
+      const label = new RegExp(`^label = ${service} (${PETNAME.source.slice(1, -1)}): (.*)$`);
       return stdout
         .split('\n')
         .map(line => label.exec(line))
         .flatMap(m => (m ? [{ name: m[1], about: m[2] }] : []))
         .sort((a, b) => a.name.localeCompare(b.name));
+    },
+
+    /**
+     * drop a name; what it designates stays as it was (only its grant's
+     * owner can revoke it)
+     * @param {unknown} name
+     */
+    async clear(name) {
+      const { code } = await secretTool(['lookup', ...attrs(check(name))]);
+      if (code !== 0) throw Error(`no such name: ${String(name)}`);
+      const cleared = await secretTool(['clear', ...attrs(check(name))]);
+      if (cleared.code !== 0) throw Error(`secret-tool clear: exit ${cleared.code}`);
     },
   });
 };

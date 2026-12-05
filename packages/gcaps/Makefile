@@ -41,6 +41,11 @@ key:
 accept:
 	node scripts/accept.js $(NAME)
 
+# give an agent an invitation: paste it, unseen; it waits in the
+# agent's inbox (the keyring, service gcaps-inbox) until it's adopted
+give:
+	node scripts/give.js
+
 # the keyring's gcaps names, and what each is for; never the secrets
 keys:
 	node scripts/keyring.js list
@@ -50,4 +55,4 @@ keys:
 import:
 	node scripts/keyring.js import $(NAME) $(KEY)
 
-.PHONY: test typecheck create push deploy cache key accept keys import
+.PHONY: test typecheck create push deploy cache key accept give keys import

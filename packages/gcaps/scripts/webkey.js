@@ -74,3 +74,16 @@ export const acceptInvitation = async (invitation, { fetch, confirm }) => {
   const { s, expires } = reply;
   return { amount, session: `${base}#s=${s}`, expires };
 };
+
+/**
+ * An invitation's amount, as a keyring label says it.
+ * @param {any} amount
+ */
+export const aboutAmount = amount => {
+  const [{ grant, holder, days }] = amount.value;
+  const what =
+    grant.kind === 'calendar'
+      ? `calendar ${grant.calendar}, ${grant.write ? 'review and note' : 'read'}${grant.projectsStyle ? ', projects style' : ''}`
+      : `mail ${grant.query}`;
+  return `${what}; for ${holder}${days ? `, ${days} days` : ''}`;
+};

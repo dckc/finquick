@@ -195,7 +195,40 @@ session's writes by the session's id.
 An invitation answers as ERTP does for a payment: `getAmountOf()`,
 `claim()`, and `accept()`, the last two spending it. See `src/invite.js`.
 
+## An agent as a guest: the MCP server
+
+`scripts/mcp.js` is an MCP server (stdio) that makes an agent a guest
+of the holder, with the guest ops of toybox's wallet. The agent holds
+names; the webkeys stay in the keyring:
+
+```
+claude mcp add gcaps -- node ~/dmfin/finquick-gcal/packages/gcaps/scripts/mcp.js
+```
+
+- **view**: your names, each with what it reaches, and your messages.
+- **eval**(source, codeNames, petNames): as Endo's evaluate, with
+  `codeNames[i]` in the source standing for `petNames[i]`. For now the
+  source is one call, `E(p).list({"search": "roof"})`, args as JSON;
+  it's taken apart, not evaluated. `E(p).__getMethodNames__()` says
+  what a name offers.
+- **adopt**(number, petName): accept the invitation a message carries,
+  and keep what it grants under a name.
+- **dismiss**(number), **forget**(name): drop a message, or a name.
+  Forgetting doesn't revoke; only the grant's owner can.
+- **send**(to: host, strings): ask for something, in words. It goes to
+  `~/.local/state/gcaps/outbox.jsonl` for now.
+
+To give the agent a grant: invite a holder to a row, then `make give`
+and paste the invitation. It's claimed at once, so the pasted copy
+(in a clipboard's history, say) stops working; if someone spent it
+first, `give` says so. The fresh one waits in the agent's inbox (the
+keyring, `service gcaps-inbox`) as a message saying what it's for; the
+agent adopts it, or dismisses it.
+
+An agent with a shell as you can still run `secret-tool lookup` itself:
+this keeps secrets off the easy path, but doesn't confine the agent.
+
 ## Test
 
-`make test` runs the stories (mail, a weekly review, and invitations) with node's
-test runner; `make typecheck` checks `src/`.
+`make test` runs the stories (mail, a weekly review, invitations, and
+the MCP server) with node's test runner; `make typecheck` checks `src/`.
