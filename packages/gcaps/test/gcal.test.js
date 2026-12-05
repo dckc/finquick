@@ -114,9 +114,13 @@ test('gcal', async t => {
     };
     const table = makeCapTable_({
       digest,
-      kinds: [
-        { sheetName: 'Webkeys', sheet: null, revive: () => null },
-        { sheetName: 'Calendars', sheet: sheetOf(calendars), revive: calendarRevive_(listSheet, row => makeCalendarCap_(powers, row)) },
+      sheets: [
+        { sheetName: 'Webkeys', sheet: null, rowType: { revive: () => null } },
+        {
+          sheetName: 'Calendars',
+          sheet: sheetOf(calendars),
+          rowType: { revive: calendarRevive_(listSheet, row => makeCalendarCap_(powers, row)) },
+        },
       ],
     });
     const minter = makeMinter_({

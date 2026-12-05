@@ -53,7 +53,7 @@ function invoke(s, method, args, io) {
 /**
  * The capability table over the spreadsheet where mint was (script
  * property spreadsheet): Webkeys rows for mail, Calendars rows for
- * calendars, with what each kind's webkeys reach. Private (its name ends
+ * calendars, with what each reaches. Private (its name ends
  * in _), so google.script.run can't call it.
  *
  * @param {object} io
@@ -89,18 +89,22 @@ function webCapTable_({
   },
 } = {}) {
   const powers = { calendar, today, now, withLock, logSheet: doc.getSheetByName(LOG.sheetName) };
+  /** @param {string} name */
+  const sheet = name => doc.getSheetByName(name);
   return makeCapTable_({
     digest,
-    kinds: [
+    sheets: [
       {
         sheetName: WEBKEYS.sheetName,
-        sheet: doc.getSheetByName(WEBKEYS.sheetName),
-        revive: mailRevive_(query => makeMailQuery_({ gmail, base64 }, query)),
+        sheet: sheet(WEBKEYS.sheetName),
+        rowType: { revive: mailRevive_(query => makeMailQuery_({ gmail, base64 }, query)) },
       },
       {
         sheetName: CALENDARS.sheetName,
-        sheet: doc.getSheetByName(CALENDARS.sheetName),
-        revive: calendarRevive_(doc.getSheetByName(CALENDAR_LIST.sheetName), row => makeCalendarCap_(powers, row)),
+        sheet: sheet(CALENDARS.sheetName),
+        rowType: {
+          revive: calendarRevive_(sheet(CALENDAR_LIST.sheetName), row => makeCalendarCap_(powers, row)),
+        },
       },
     ],
   });

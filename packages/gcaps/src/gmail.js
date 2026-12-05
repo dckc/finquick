@@ -127,7 +127,7 @@ const makeMailQuery_ = ({ gmail, base64 }, query) => {
 /**
  * A Webkeys row's authority: its query, if it has one.
  * @param {(query: string) => object} make
- * @returns {CapKind_['revive']}
+ * @returns {RowType_['revive']}
  */
 const mailRevive_ = make => field => {
   const query = String(field('query')).trim();
@@ -144,3 +144,4 @@ const mailPrepare_ = (field, rowNum) => {
   if (!String(field('query')).trim()) throw Error(`row ${rowNum}: no query`);
   return {};
 };
+

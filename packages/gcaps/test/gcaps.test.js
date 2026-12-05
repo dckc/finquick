@@ -123,7 +123,7 @@ test('gcaps', async t => {
     const io = makeIO();
     const { sheet, digest, random, now, gmail, base64 } = io;
     const revive = mailRevive_(query => makeMailQuery_({ gmail, base64 }, query));
-    const table = makeCapTable_({ digest, kinds: [{ sheetName: 'Webkeys', sheet, revive }] });
+    const table = makeCapTable_({ digest, sheets: [{ sheetName: 'Webkeys', sheet, rowType: { revive } }] });
     const minter = makeMinter_({ sheet, sheetName: 'Webkeys', digest, random, now, prepare: mailPrepare_ });
     /** @param {unknown} s */
     const E = s =>
@@ -230,7 +230,7 @@ test('gcaps', async t => {
     assert.throws(() => minter.mint(4), /row 4: no query/);
     assert.throws(() => minter.mint(1), /row 1: not a Webkeys row/);
     assert.throws(() => minter.mint(9), /row 9: not a Webkeys row/);
-    assert.throws(() => makeCapTable_({ digest: () => [], kinds: [{ sheet: null }] }).lookup('x'), /no such webkey/);
+    assert.throws(() => makeCapTable_({ digest: () => [], sheets: [{ sheetName: 'Webkeys', sheet: null, rowType: { revive: () => null } }] }).lookup('x'), /no such webkey/);
     assert.throws(() => makeMinter_({ sheet: null, sheetName: 'Webkeys' }), /no Webkeys sheet/);
   });
 

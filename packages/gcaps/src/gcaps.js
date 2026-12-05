@@ -34,47 +34,90 @@ const readTable_ = (sheet, sheetName) => {
     if (ix < 0) throw Error(`${sheetName}: no ${name} column`);
     return ix;
   };
-  return { rows, col };
+  return { hd, rows, col };
 };
 
 /**
- * One kind of webkey: the sheet that holds its rows, and how a row
- * becomes the authority it designates (null: no such webkey).
+ * What a sheet's rows are, and how a row becomes the authority it
+ * designates (null: no such webkey). A grant (mail, calendar) can
+ * describe what it reaches; an invitation or a session can't, since it
+ * only points at a grant.
  *
- * @typedef {object} CapKind_
+ * @typedef {object} RowType_
+ * @property {(field: (name: string) => unknown, id: string, table: GrantTable_) => object | null} revive
+ *   id: whose request this is, for the log
+ * @property {(field: (name: string) => unknown) => object} [describe] what a grant reaches
+ */
+
+/**
+ * One formula kind, a row: the sheet that holds it, and what its rows are.
+ *
+ * @typedef {object} TableSheet_
  * @property {string} sheetName
  * @property {Pick<WebkeysSheet, 'getDataRange'> | null} sheet
- * @property {(field: (name: string) => unknown, id: string) => object | null} revive
+ * @property {RowType_} rowType
+ */
+
+/**
+ * For invitations and sessions: the grant a row points at.
+ *
+ * @typedef {object} GrantTable_
+ * @property {(grantId: string, as: string) => object} grant the grant's authority, logged as the id given
+ * @property {(grantId: string) => object} describe what the grant reaches
  */
 
 /**
  * The capability table, for the web app: from a swiss number to the
- * authority it designates, as its row says now, in whichever kind's
- * sheet has it. Only the owner writes rows, so rows aren't checked here;
- * what a webkey's holder sends (swiss, method, args) is.
+ * authority it designates, as its row says now, in whichever sheet has
+ * it. Only the owner writes grant rows, so they aren't checked here; what
+ * a webkey's holder sends (swiss, method, args) is.
  *
  * @param {object} powers
- * @param {CapKind_[]} powers.kinds
+ * @param {TableSheet_[]} powers.sheets
  * @param {(s: string) => number[]} powers.digest SHA-256, for ids
  */
-const makeCapTable_ = ({ kinds, digest }) =>
-  freeze({
+const makeCapTable_ = ({ sheets, digest }) => {
+  /** @param {string} id */
+  const find = id => {
+    for (const { sheetName, sheet, rowType } of sheets) {
+      if (!sheet || !id) continue;
+      const { rows, col } = readTable_(sheet, sheetName);
+      const row = rows.find(r => r[col('id')] === id);
+      if (row) return { rowType, field: /** @param {string} name */ name => row[col(name)] };
+    }
+    return null;
+  };
+  /** @param {string} grantId */
+  const findGrant = grantId => {
+    const hit = find(grantId);
+    if (!hit || !hit.rowType.describe) throw Error('revoked: no such grant');
+    return { ...hit, describe: hit.rowType.describe };
+  };
+  /** @type {GrantTable_} */
+  const table = freeze({
+    grant(grantId, as) {
+      const { rowType, field } = findGrant(grantId);
+      const cap = rowType.revive(field, as, table);
+      if (!cap) throw Error('revoked: no such grant');
+      return cap;
+    },
+    describe(grantId) {
+      const { describe, field } = findGrant(grantId);
+      return describe(field);
+    },
+  });
+  return freeze({
     /** @param {unknown} swiss from the webkey's holder */
     lookup(swiss) {
       if (typeof swiss !== 'string' || !swiss) throw Error('no such webkey');
       const id = webkeyId_(digest, swiss);
-      for (const { sheetName, sheet, revive } of kinds) {
-        if (!sheet) continue;
-        const { rows, col } = readTable_(sheet, sheetName);
-        const row = rows.find(r => r[col('id')] === id);
-        if (!row) continue;
-        const cap = revive(name => row[col(name)], id);
-        if (cap) return cap;
-        break;
-      }
-      throw Error('no such webkey');
+      const hit = find(id);
+      const cap = hit && hit.rowType.revive(hit.field, id, table);
+      if (!cap) throw Error('no such webkey');
+      return cap;
     },
   });
+};
 
 /**
  * For the owner: give rows of a kind's sheet webkeys.
