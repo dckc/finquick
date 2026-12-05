@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * @file Give an agent an invitation: paste it, unseen; it's claimed at once, and the fresh one waits in the agent's inbox (the keyring, service gcaps-inbox) as a message saying what it's for, until the agent adopts or dismisses it.
+ * @file Give an agent an invitation: paste it, unseen; it's claimed at once, and the fresh one waits in the agent's inbox (the keyring's com.madmode.gcaps.Message items) as a message saying what it's for, until the agent adopts or dismisses it.
  */
 import { spawn } from 'node:child_process';
-import { aboutAmount, makeCall, parseWebkey } from './webkey.js';
-import { makeKeyring, makeSecretTool } from './keyring.js';
+import { aboutAmount, makeCall, parseWebkey } from '../lib/webkey.js';
+import { MESSAGES, makeKeyring, makeSecretTool } from '../lib/keyring.js';
 
 /**
  * One line from a terminal, not echoed; or all of stdin, from a pipe.
@@ -74,7 +74,7 @@ export const give = async (invitation, { inbox, fetch }) => {
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const inbox = makeKeyring({ secretTool: makeSecretTool(spawn), service: 'gcaps-inbox' });
+  const inbox = makeKeyring({ secretTool: makeSecretTool(spawn), kind: MESSAGES });
   (async () => {
     if (!process.stdin.isTTY) throw Error('paste the invitation at a terminal');
     const invitation = await readHidden(process.stdin, s => process.stderr.write(s));

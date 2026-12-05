@@ -10,8 +10,8 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import vm from 'node:vm';
 import { loadSrc } from './load.js';
-import { makeKeyring } from '../scripts/keyring.js';
-import { makeGuest } from '../scripts/guest.js';
+import { MESSAGES, NAMES, makeKeyring } from '../lib/keyring.js';
+import { makeGuest } from '../lib/guest.js';
 import { give } from '../scripts/give.js';
 import { fakeSecretTool } from './fake-secret-tool.js';
 
@@ -299,7 +299,7 @@ test('guests, shares, and invitations', async t => {
     const items = new Map();
     const secretTool = fakeSecretTool(items);
     const names = makeKeyring({ secretTool });
-    const inbox = makeKeyring({ secretTool, service: 'gcaps-inbox' });
+    const inbox = makeKeyring({ secretTool, kind: MESSAGES });
     const sent = [];
     const noted = [];
     const agent = makeGuest({ names, inbox, fetch, outbox: async r => void sent.push(r), note: async r => void noted.push(r) });

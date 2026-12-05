@@ -27,12 +27,12 @@ deploy: push
 	$(CLASP) deploy $(if $(DEPLOYMENT_ID),--deploymentId $(DEPLOYMENT_ID)) --description "$(shell git describe --always --dirty)"
 
 # give an agent an invitation to be a guest: paste it, unseen; it waits
-# in the agent's inbox (the keyring, service gcaps-inbox) until adopted
+# in the agent's inbox (the keyring's com.madmode.gcaps.Message items) until adopted
 give:
 	node scripts/give.js
 
 # the keyring's gcaps names, and what each is for; never the secrets
 keys:
-	node scripts/keyring.js list
+	node scripts/keys.js
 
 .PHONY: test typecheck create push deploy give keys

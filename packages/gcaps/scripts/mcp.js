@@ -4,14 +4,19 @@
  * @file An MCP server (stdio): the guest ops of toybox's wallet and Endo's, for an agent as a guest of gcaps hosts. The agent holds names; the webkeys stay in the keyring.
  *
  * In Claude Code:
- *   claude mcp add gcaps -- node ~/dmfin/finquick-gcal/packages/gcaps/scripts/mcp.js
+ *   claude mcp add gcaps -- node ~/dmfin/finquick-gcal/packages/gcaps/scripts/mcp.js [--workspace dm93.org]
+ *
+ * With --workspace, the agent sees only names (and messages) whose
+ * webkeys are deployed in that Google Workspace domain (or
+ * script.google.com, for a consumer account's); without it, all of them.
  */
-import { spawn } from 'node:child_process';
+import { spawn as spawnAmbient } from 'node:child_process';
 import { appendFile, mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
-import { makeGuest } from './guest.js';
-import { makeKeyring, makeSecretTool } from './keyring.js';
+import { parseArgs } from 'node:util';
+import { makeGuest } from '../lib/guest.js';
+import { MESSAGES, makeKeyring, makeSecretTool } from '../lib/keyring.js';
 
 const { freeze } = Object;
 
@@ -123,24 +128,51 @@ export const serve = async ({ lines, write, tools }) => {
   }
 };
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+/**
+ * The server, its authority as arguments; the defaults are this
+ * process's own, for when it runs as a program.
+ *
+ * @param {object} io
+ * @param {string[]} [io.args] --workspace <domain>, or none
+ * @param {NodeJS.ReadableStream} [io.stdin] where MCP's requests come in
+ * @param {(s: string) => void} [io.print] where its answers go
+ * @param {Record<string, string | undefined>} [io.env] for XDG_STATE_HOME
+ * @param {string} [io.home]
+ * @param {typeof spawnAmbient} [io.spawn] to run secret-tool
+ * @param {typeof fetch} [io.fetch] to reach hosts
+ * @param {Pick<typeof import('node:fs/promises'), 'mkdir' | 'appendFile'>} [io.fs] for the outbox and Horton's log
+ * @param {() => Date} [io.now]
+ */
+export const main = async ({
+  args = process.argv.slice(2),
+  stdin = process.stdin,
+  print = s => process.stdout.write(s),
+  env = process.env,
+  home = homedir(),
+  spawn = spawnAmbient,
+  fetch = globalThis.fetch,
+  fs = { mkdir, appendFile },
+  now = () => new Date(),
+} = {}) => {
+  const { values } = parseArgs({ args, options: { workspace: { type: 'string' } } });
+  const { workspace } = values;
   const secretTool = makeSecretTool(spawn);
-  const dir = `${process.env.XDG_STATE_HOME || `${homedir()}/.local/state`}/gcaps`;
+  const dir = `${env.XDG_STATE_HOME || `${home}/.local/state`}/gcaps`;
   /** @param {string} file */
   const appendTo = file => async (/** @type {object} */ record) => {
-    await mkdir(dir, { recursive: true });
-    await appendFile(`${dir}/${file}`, `${JSON.stringify({ at: new Date().toISOString(), ...record })}\n`);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.appendFile(`${dir}/${file}`, `${JSON.stringify({ at: now().toISOString(), ...record })}\n`);
   };
   const guest = makeGuest({
-    names: makeKeyring({ secretTool }),
-    inbox: makeKeyring({ secretTool, service: 'gcaps-inbox' }),
+    names: makeKeyring({ secretTool, workspace }),
+    inbox: makeKeyring({ secretTool, kind: MESSAGES, workspace }),
     fetch,
     outbox: appendTo('outbox.jsonl'),
     note: appendTo('calls.jsonl'),
   });
-  serve({
-    lines: createInterface({ input: process.stdin, crlfDelay: Infinity }),
-    write: line => process.stdout.write(`${line}\n`),
+  await serve({
+    lines: createInterface({ input: stdin, crlfDelay: Infinity }),
+    write: line => print(`${line}\n`),
     tools: {
       view: () => guest.view(),
       eval: args => guest.eval(args),
@@ -149,7 +181,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       forget: args => guest.forget(args),
       send: args => guest.send(args),
     },
-  }).catch(e => {
+  });
+};
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch(e => {
     console.error(e.message);
     process.exit(1);
   });

@@ -17,6 +17,18 @@ export const parseWebkey = webkey => {
 };
 
 /**
+ * Where a webkey's web app is deployed: its Google Workspace domain, from
+ * its URL (`/a/<domain>/macros/...` or `/a/macros/<domain>/...`), or else
+ * its host (script.google.com, for a consumer account's).
+ * @param {string} webkey
+ * @returns {string}
+ */
+export const workspaceOf = webkey => {
+  const m = /^https:\/\/script\.google\.com\/a\/(?:macros\/([^/#]+)|([^/#]+)\/macros)\//.exec(webkey.trim());
+  return m ? m[1] || m[2] : new URL(webkey.trim()).host;
+};
+
+/**
  * call(method, args): POST to the web app, with the webkey's secret in the
  * body. With a path, the call goes to what the path names, looked up from
  * what the webkey designates: ['projects'] from a guest's channel.

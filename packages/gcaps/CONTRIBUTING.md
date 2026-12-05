@@ -55,13 +55,21 @@ In `src/`, Apps Script (one global scope, files loaded in name order;
   owner's menu. Only their defaults name Apps Script's globals.
 - `types/`: what `src/` uses that `@types/google-apps-script` lacks
 
-In `scripts/`, the agent's side, in node:
+The agent's side, in node. In `lib/`:
 
-- `mcp.js`: the MCP server; its `TOOLS` descriptions are what the
-  agent reads
 - `guest.js`: Endo's guest ops over the keyring (`makeGuest`)
-- `give.js`: `make give`; `keyring.js`: `make keys`, and the keyring
-- the server's state goes under `~/.local/state/gcaps/`
+- `keyring.js`: names in the XDG Secret Service, by `xdg:schema`
+  (`com.madmode.gcaps.Name`, `.Message`), petname, and `workspace`:
+  where the webkey is deployed (`dm93.org`, or `script.google.com`)
+- `webkey.js`: parse a webkey, and call what it designates
+
+In `scripts/`, the programs, each a `main()` whose defaults are the
+process's own authority:
+
+- `mcp.js`: the MCP server (`--workspace dm93.org` to see only that
+  workspace's names); its `TOOLS` descriptions are what the agent reads.
+  Its state goes under `~/.local/state/gcaps/`.
+- `give.js`: `make give`; `keys.js`: `make keys`
 
 ## Testing
 

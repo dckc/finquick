@@ -1,11 +1,8 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * @file The holder's keyring: gcaps webkeys in the XDG Secret Service, by petname. A listing shows labels, never secrets.
- *
- *   node scripts/keyring.js list
  */
-import { spawn } from 'node:child_process';
+import { workspaceOf } from './webkey.js';
 
 const { freeze } = Object;
 
@@ -18,11 +15,32 @@ export const PETNAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
  */
 
 /**
+ * Which items are gcaps': the Secret Service has no registry, so, as
+ * freedesktop's convention has it, an `xdg:schema` named in reverse DNS
+ * (an item stored by plain `secret-tool` gets
+ * `org.freedesktop.Secret.Generic`). A name can't keep out another
+ * program running as you; it only keeps gcaps' items from colliding with
+ * another's. The label starts with a word for a person reading it.
+ *
+ * @typedef {{ schema: string, label: string }} ItemKind
+ */
+
+/** @type {ItemKind} the agent's names: its hosts */
+export const NAMES = freeze({ schema: 'com.madmode.gcaps.Name', label: 'gcaps' });
+/** @type {ItemKind} invitations given to the agent, unadopted: m1, m2, ... */
+export const MESSAGES = freeze({ schema: 'com.madmode.gcaps.Message', label: 'gcaps-inbox' });
+
+/**
  * @param {object} io
  * @param {SecretTool} io.secretTool
- * @param {string} [io.service] whose items these are: gcaps (names), gcaps-inbox (messages)
+ * @param {ItemKind} [io.kind]
+ * @param {string} [io.workspace] only items whose webkeys are deployed in
+ *   this Google Workspace domain (dm93.org), or script.google.com for a
+ *   consumer account's; without it, all of gcaps'
  */
-export const makeKeyring = ({ secretTool, service = 'gcaps' }) => {
+export const makeKeyring = ({ secretTool, kind = NAMES, workspace }) => {
+  const { schema, label: word } = kind;
+  const scope = workspace ? ['workspace', workspace] : [];
   /** @param {unknown} name */
   const check = name => {
     if (typeof name !== 'string' || !PETNAME.test(name)) {
@@ -30,8 +48,10 @@ export const makeKeyring = ({ secretTool, service = 'gcaps' }) => {
     }
     return name;
   };
+  /** @param {string} name petnames are unique in a kind, across workspaces */
+  const anywhere = name => ['xdg:schema', schema, 'petname', name];
   /** @param {string} name */
-  const attrs = name => ['service', service, 'petname', name];
+  const attrs = name => [...anywhere(name), ...scope];
 
   return freeze({
     /**
@@ -46,22 +66,26 @@ export const makeKeyring = ({ secretTool, service = 'gcaps' }) => {
     },
 
     /**
-     * keep a webkey under a new petname
+     * keep a webkey under a new petname; where it's deployed goes in
+     * attribute `workspace` (workspaceOf), which must be this keyring's, if
+     * it has one
      * @param {string} name
      * @param {string} about what it's for, as the label says it
      * @param {string} webkey
      */
     async store(name, about, webkey) {
-      const taken = await secretTool(['lookup', ...attrs(check(name))]);
+      const taken = await secretTool(['lookup', ...anywhere(check(name))]);
       if (taken.code === 0) throw Error(`${name} is taken`);
-      const { code } = await secretTool(['store', `--label=${service} ${name}: ${about}`, ...attrs(name)], webkey);
+      const where = workspaceOf(webkey);
+      if (workspace && where !== workspace) throw Error(`${name}: not a webkey of workspace ${workspace}`);
+      const { code } = await secretTool(['store', `--label=${word} ${name}: ${about}`, ...anywhere(name), 'workspace', where], webkey);
       if (code !== 0) throw Error(`secret-tool store: exit ${code}`);
     },
 
     /** petnames, and what each is for, from the labels; secret lines are dropped as they're read */
     async list() {
-      const { stdout } = await secretTool(['search', '--all', 'service', service]);
-      const label = new RegExp(`^label = ${service} (${PETNAME.source.slice(1, -1)}): (.*)$`);
+      const { stdout } = await secretTool(['search', '--all', 'xdg:schema', schema, ...scope]);
+      const label = new RegExp(`^label = ${word} (${PETNAME.source.slice(1, -1)}): (.*)$`);
       return stdout
         .split('\n')
         .map(line => label.exec(line))
@@ -85,7 +109,7 @@ export const makeKeyring = ({ secretTool, service = 'gcaps' }) => {
 
 /**
  * Run secret-tool; its stderr is dropped.
- * @param {typeof spawn} spawnAmbient
+ * @param {typeof import('node:child_process').spawn} spawnAmbient
  * @returns {SecretTool}
  */
 export const makeSecretTool = spawnAmbient => (args, input) =>
@@ -98,22 +122,3 @@ export const makeSecretTool = spawnAmbient => (args, input) =>
     child.on('close', code => resolve({ code: code ?? 1, stdout }));
     child.stdin?.end(input ?? '');
   });
-
-/**
- * @param {string[]} argv
- * @param {object} io
- * @param {ReturnType<typeof makeKeyring>} io.keyring
- * @param {(s: string) => void} io.out
- */
-const main = async ([cmd], { keyring, out }) => {
-  if (cmd !== 'list') throw Error('usage: keyring.js list');
-  for (const it of await keyring.list()) out(`${it.name}\t${it.about}`);
-};
-
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const keyring = makeKeyring({ secretTool: makeSecretTool(spawn) });
-  main(process.argv.slice(2), { keyring, out: s => console.log(s) }).catch(e => {
-    console.error(e.message);
-    process.exit(1);
-  });
-}

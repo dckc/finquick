@@ -5,10 +5,10 @@
 // forgets the host. It never sees a secret.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeKeyring } from '../scripts/keyring.js';
-import { makeGuest, parseCall } from '../scripts/guest.js';
+import { MESSAGES, NAMES, makeKeyring } from '../lib/keyring.js';
+import { makeGuest, parseCall } from '../lib/guest.js';
 import { give } from '../scripts/give.js';
-import { serve, TOOLS } from '../scripts/mcp.js';
+import { main, serve, TOOLS } from '../scripts/mcp.js';
 import { fakeSecretTool } from './fake-secret-tool.js';
 
 const base = 'https://script.google.com/macros/s/DEPLOY/exec';
@@ -67,7 +67,7 @@ test('an agent as a guest', async t => {
     const items = new Map();
     const secretTool = fakeSecretTool(items);
     const names = makeKeyring({ secretTool });
-    const inbox = makeKeyring({ secretTool, service: 'gcaps-inbox' });
+    const inbox = makeKeyring({ secretTool, kind: MESSAGES });
     const { fetch, posts } = fakeGcaps();
     const sent = [];
     const guest = makeGuest({ names, inbox, fetch, outbox: async r => void sent.push(r), note: async () => {} });
@@ -94,7 +94,7 @@ test('an agent as a guest', async t => {
     assert.equal(number, 1);
     // claimed at once: the inbox holds the fresh one; the pasted one is spent
     assert.deepEqual(gcaps.posts, ['getAmountOf', 'claim']);
-    assert.equal(items.get('gcaps-inbox/m1').secret, `${base}#s=inv2`);
+    assert.equal(items.get(`${MESSAGES.schema}/m1`).secret, `${base}#s=inv2`);
     await assert.rejects(give(`${base}#s=inv1`, { inbox, fetch: gcaps.fetch }), /invitation spent/);
     const about = 'as claude: projects (calendar Projects, read, projects style)';
     const [view1, adopted, view2, methods, listed] = await mcp([
@@ -119,8 +119,8 @@ test('an agent as a guest', async t => {
     assert.deepEqual(methods.it, ['get', 'list']);
     assert.deepEqual(listed.it, { events: [{ id: 'p1', title: 'Roof balance' }], refine: { search: 'roof' } });
     assert.deepEqual(posts, ['getAmountOf', 'accept', 'list', 'projects.__getMethodNames__', 'projects.list']);
-    assert.equal(items.get('gcaps/dan').secret, `${base}#s=chan1`);
-    assert.equal(items.has('gcaps-inbox/m1'), false);
+    assert.equal(items.get(`${NAMES.schema}/dan`).secret, `${base}#s=chan1`);
+    assert.equal(items.has(`${MESSAGES.schema}/m1`), false);
   });
 
   await t.test('failures say why, without a secret', async () => {
@@ -162,7 +162,7 @@ test('an agent as a guest', async t => {
   await t.test('dismiss, forget, and send', async () => {
     const { inbox, sent, items, mcp } = story();
     await give(`${base}#s=inv1`, { inbox, fetch: fakeGcaps().fetch });
-    items.set('gcaps/dan', { label: "gcaps dan: host; you're claude", secret: `${base}#s=chan1` });
+    items.set(`${NAMES.schema}/dan`, { label: "gcaps dan: host; you're claude", secret: `${base}#s=chan1`, attrs: { 'xdg:schema': NAMES.schema, petname: 'dan' } });
     const answers = await mcp([
       ['send', { to: 'dan', strings: ['May I review projects too, not just read them?'] }],
       ['send', { to: 'fred', strings: ['hi'] }],
@@ -207,4 +207,34 @@ test('eval takes one call apart; it evaluates nothing', () => {
   assert.throws(() => parseCall('E(p).list().then(x => x)'), /^Error: eval:/);
   assert.throws(() => parseCall('E(p).list({search: "roof"})'), /args aren't JSON/);
   assert.throws(() => parseCall('E(p).x(1); E(q).y()'), /args aren't JSON/);
+});
+
+test('main: the server, handed its I/O; nothing ambient', async () => {
+  const { Readable } = await import('node:stream');
+  const requests = [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
+    { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+  ];
+  /** @type {string[]} */
+  const out = [];
+  const refuse = () => {
+    throw Error('not in this story');
+  };
+  await main({
+    args: ['--workspace', 'dm93.org'],
+    stdin: Readable.from(requests.map(r => `${JSON.stringify(r)}\n`)),
+    print: s => out.push(s),
+    env: {},
+    home: '/nowhere',
+    spawn: /** @type {any} */ (refuse),
+    fetch: refuse,
+    fs: { mkdir: refuse, appendFile: refuse },
+    now: () => new Date(0),
+  });
+  const answers = out.join('').trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(answers[0].result.serverInfo.name, 'gcaps');
+  assert.deepEqual(
+    answers[1].result.tools.map(t => t.name),
+    TOOLS.map(t => t.name),
+  );
 });

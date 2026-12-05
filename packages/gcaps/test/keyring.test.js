@@ -3,33 +3,17 @@
 // what each is for, never a secret.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeKeyring } from '../scripts/keyring.js';
-import { aboutAmount } from '../scripts/webkey.js';
+import { MESSAGES, NAMES, makeKeyring } from '../lib/keyring.js';
+import { fakeSecretTool } from './fake-secret-tool.js';
+import { aboutAmount } from '../lib/webkey.js';
 
 const base = 'https://script.google.com/macros/s/DEPLOY/exec';
 const SECRET = 'sessionswiss';
 
-/** secret-tool, over a map: as the real one answers, secrets and all */
-const fakeSecretTool = (items, calls) => async (args, input) => {
-  calls.push(args[0]);
-  const key = JSON.stringify(args.filter(a => !a.startsWith('--')).slice(1));
-  if (args[0] === 'lookup') return items.has(key) ? { code: 0, stdout: `${items.get(key).secret}\n` } : { code: 1, stdout: '' };
-  if (args[0] === 'store') {
-    const label = args[1].replace(/^--label=/, '');
-    items.set(key, { label, secret: input });
-    return { code: 0, stdout: '' };
-  }
-  if (args[0] === 'search') {
-    const blocks = [...items.values()].map((it, i) => `[/${i}]\nlabel = ${it.label}\nsecret = ${it.secret}\ncreated = x\n`);
-    return { code: blocks.length ? 0 : 1, stdout: blocks.join('') };
-  }
-  throw Error(`unexpected: ${args}`);
-};
-
 test('keyring', async t => {
   await t.test('store, list without secrets, look up', async () => {
     const items = new Map();
-    const kr = makeKeyring({ secretTool: fakeSecretTool(items, []) });
+    const kr = makeKeyring({ secretTool: fakeSecretTool(items) });
     await kr.store('projects-ro', 'calendar Projects, read', `${base}#s=${SECRET}`);
     const listed = await kr.list();
     assert.deepEqual(listed, [{ name: 'projects-ro', about: 'calendar Projects, read' }]);
@@ -40,10 +24,32 @@ test('keyring', async t => {
   });
 
   await t.test('petnames are plain: no attribute games', async () => {
-    const kr = makeKeyring({ secretTool: fakeSecretTool(new Map(), []) });
+    const kr = makeKeyring({ secretTool: fakeSecretTool(new Map()) });
     await assert.rejects(kr.lookup('Projects RO'), /petname/);
     await assert.rejects(kr.lookup('--all'), /petname/);
     await assert.rejects(kr.store('a b', 'x', 'y'), /petname/);
+  });
+
+  await t.test("gcaps' items, by schema; a webkey's workspace, or else its host", async () => {
+    const items = new Map();
+    const names = makeKeyring({ secretTool: fakeSecretTool(items) });
+    const inbox = makeKeyring({ secretTool: fakeSecretTool(items), kind: MESSAGES });
+    await names.store('dan', 'host', `https://script.google.com/a/dm93.org/macros/s/DEPLOY/exec#s=${SECRET}`);
+    await names.store('pat', 'host', `https://script.google.com/a/macros/example.org/s/DEPLOY/exec#s=${SECRET}`);
+    await inbox.store('m1', 'as claude: nothing yet', `${base}#s=${SECRET}`);
+    const attrs = name => items.get(name).attrs;
+    assert.deepEqual(attrs(`${NAMES.schema}/dan`), { 'xdg:schema': 'com.madmode.gcaps.Name', petname: 'dan', workspace: 'dm93.org' });
+    assert.equal(attrs(`${NAMES.schema}/pat`).workspace, 'example.org');
+    assert.deepEqual(attrs(`${MESSAGES.schema}/m1`), { 'xdg:schema': 'com.madmode.gcaps.Message', petname: 'm1', workspace: 'script.google.com' });
+    assert.deepEqual((await names.list()).map(it => it.name), ['dan', 'pat']);
+    assert.deepEqual((await inbox.list()).map(it => it.name), ['m1']);
+
+    const dm93 = makeKeyring({ secretTool: fakeSecretTool(items), workspace: 'dm93.org' });
+    assert.deepEqual((await dm93.list()).map(it => it.name), ['dan']);
+    assert.match(await dm93.lookup('dan'), /dm93\.org/);
+    await assert.rejects(dm93.lookup('pat'), /no such name: pat/);
+    await assert.rejects(dm93.store('kim', 'host', `${base}#s=x`), /not a webkey of workspace dm93.org/);
+    await assert.rejects(dm93.store('pat', 'host', 'https://script.google.com/a/dm93.org/macros/s/D/exec#s=x'), /pat is taken/);
   });
 });
 
