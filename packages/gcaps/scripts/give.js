@@ -5,8 +5,50 @@
  */
 import { spawn } from 'node:child_process';
 import { aboutAmount, makeCall, parseWebkey } from './webkey.js';
-import { readHidden } from './save-webkey.js';
 import { makeKeyring, makeSecretTool } from './keyring.js';
+
+/**
+ * One line from a terminal, not echoed; or all of stdin, from a pipe.
+ * @param {NodeJS.ReadStream} stdin
+ * @param {(s: string) => void} prompt
+ * @returns {Promise<string>}
+ */
+const readHidden = (stdin, prompt) =>
+  new Promise((resolve, reject) => {
+    let text = '';
+    if (!stdin.isTTY) {
+      stdin.setEncoding('utf8');
+      stdin.on('data', chunk => (text += chunk));
+      stdin.on('end', () => resolve(text));
+      stdin.on('error', reject);
+      return;
+    }
+    prompt('invitation (not shown): ');
+    stdin.setRawMode(true);
+    stdin.setEncoding('utf8');
+    /** @param {string} chunk */
+    const onData = chunk => {
+      for (const c of chunk) {
+        if (c === '\r' || c === '\n' || c === '\u0004') {
+          done();
+          return resolve(text);
+        }
+        if (c === '\u0003') {
+          done();
+          return reject(Error('cancelled'));
+        }
+        text = c === '\u007f' || c === '\b' ? text.slice(0, -1) : text + c;
+      }
+    };
+    const done = () => {
+      stdin.off('data', onData);
+      stdin.setRawMode(false);
+      stdin.pause();
+      prompt('\n');
+    };
+    stdin.on('data', onData);
+    stdin.resume();
+  });
 
 /**
  * Put an invitation in the inbox, as the next message. Asking what it's

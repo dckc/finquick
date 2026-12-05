@@ -4,10 +4,8 @@
  * @file The holder's keyring: gcaps webkeys in the XDG Secret Service, by petname. A listing shows labels, never secrets.
  *
  *   node scripts/keyring.js list
- *   node scripts/keyring.js import NAME FILE   a webkey file, into the keyring
  */
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
 
 const { freeze } = Object;
 
@@ -105,27 +103,16 @@ export const makeSecretTool = spawnAmbient => (args, input) =>
  * @param {string[]} argv
  * @param {object} io
  * @param {ReturnType<typeof makeKeyring>} io.keyring
- * @param {(file: string) => Promise<string>} io.read
  * @param {(s: string) => void} io.out
  */
-const main = async ([cmd, name, file], { keyring, read, out }) => {
-  if (cmd === 'list') {
-    for (const it of await keyring.list()) out(`${it.name}\t${it.about}`);
-    return;
-  }
-  if (cmd === 'import' && name && file) {
-    const webkey = (await read(file)).trim();
-    if (!/^https:\/\/[^#]+#s=./.test(webkey)) throw Error(`${file}: not a webkey`);
-    await keyring.store(name, `webkey from ${file.split('/').pop()}`, webkey);
-    out(`stored ${name}; ${file} can go now`);
-    return;
-  }
-  throw Error('usage: keyring.js list | keyring.js import NAME FILE');
+const main = async ([cmd], { keyring, out }) => {
+  if (cmd !== 'list') throw Error('usage: keyring.js list');
+  for (const it of await keyring.list()) out(`${it.name}\t${it.about}`);
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const keyring = makeKeyring({ secretTool: makeSecretTool(spawn) });
-  main(process.argv.slice(2), { keyring, read: f => readFile(f, 'utf8'), out: s => console.log(s) }).catch(e => {
+  main(process.argv.slice(2), { keyring, out: s => console.log(s) }).catch(e => {
     console.error(e.message);
     process.exit(1);
   });

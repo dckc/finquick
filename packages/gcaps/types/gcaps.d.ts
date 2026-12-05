@@ -81,8 +81,8 @@ interface CalendarEvent {
 }
 
 /**
- * The Calendar advanced service, as a webkey uses it: one calendar's
- * events, by the id its row was minted for.
+ * The Calendar advanced service, as a calendar grant uses it: one
+ * calendar's events, by the id recorded when its row got its id.
  */
 interface CalendarEditor {
   Events: {

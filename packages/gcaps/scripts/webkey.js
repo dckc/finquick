@@ -18,13 +18,6 @@ export const parseWebkey = webkey => {
 };
 
 /**
- * A webkey's id, as its row in the sheet has it: SHA-256 of its secret, in hex.
- * @param {string} webkey
- * @param {(s: string) => string} sha256hex
- */
-export const webkeyId = (webkey, sha256hex) => sha256hex(parseWebkey(webkey).s);
-
-/**
  * call(method, args): POST to the web app, with the webkey's secret in the
  * body. With a path, the call goes to what the path names, looked up from
  * what the webkey designates: ['projects'] from a guest's channel.

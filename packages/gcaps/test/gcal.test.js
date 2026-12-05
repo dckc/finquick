@@ -8,7 +8,6 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import vm from 'node:vm';
 import { loadSrc } from './load.js';
-import { makeCalendar, narrow } from '../scripts/gcal.js';
 
 const plain = x => JSON.parse(JSON.stringify(x));
 const sha256 = s => createHash('sha256').update(s).digest('hex');
@@ -78,9 +77,10 @@ const sheetOf = grid => ({
 test('gcal', async t => {
   const src = await loadSrc({ readFile, readdir, vm }, [
     'makeCapTable_', 'makeMinter_', 'invoke_', 'calendarListRows_', 'calendarPrepare_', 'calendarRevive_',
-    'makeCalendarCap_', 'projectStatus_', 'refineEvents_',
+    'calendarDescribe_', 'makeCalendarCap_', 'projectStatus_', 'refineEvents_',
   ]);
-  const { makeCapTable_, makeMinter_, invoke_, calendarListRows_, calendarPrepare_, calendarRevive_, makeCalendarCap_ } = src;
+  const { makeCapTable_, makeMinter_, invoke_, calendarListRows_, calendarPrepare_, calendarRevive_, calendarDescribe_, makeCalendarCap_ } =
+    src;
 
   const story = ({ withLog = true } = {}) => {
     const calendars = [
@@ -119,7 +119,7 @@ test('gcal', async t => {
         {
           sheetName: 'Calendars',
           sheet: sheetOf(calendars),
-          rowType: { revive: calendarRevive_(listSheet, row => makeCalendarCap_(powers, row)) },
+          rowType: { revive: calendarRevive_(listSheet, row => makeCalendarCap_(powers, row)), describe: calendarDescribe_ },
         },
       ],
     });
@@ -131,10 +131,9 @@ test('gcal', async t => {
       now,
       prepare: calendarPrepare_(listSheet),
     });
-    // E(s).method(...args), as doPost does it; and a client over it
-    const E = s => new Proxy({}, { get: (_t, method) => (...args) => plain(invoke_(table.lookup(s), method, plain(args))) });
-    const call = s => async (method, args = []) => E(s)[method](...args);
-    return { calendars, list, log, calls, store, table, minter, E, call, locks };
+    // E(id).method(...args): a grant, as a guest's stub reaches it (as the grant's own id, for the log)
+    const E = id => new Proxy({}, { get: (_t, method) => (...args) => plain(invoke_(table.grant(id, id), method, plain(args))) });
+    return { calendars, list, log, calls, store, table, minter, E, locks };
   };
 
   await t.test('setup lists every calendar, page by page, by the name I see', () => {
@@ -146,22 +145,24 @@ test('gcal', async t => {
     ]);
   });
 
-  await t.test("minting a Calendars row records its calendar's id", () => {
-    const { calendars, minter } = story();
-    const { swiss } = minter.mint(2);
+  await t.test("a Calendars row's id records its calendar's id", () => {
+    const { calendars, table, minter } = story();
+    const id = minter.grantId(2);
+    assert.equal(id, sha256('swiss1'), 'the swiss number is hashed and dropped');
     assert.deepEqual(calendars[1], [
-      sha256(swiss), 'Projects', true, true, 'for Claude: weekly review', new Date('2026-12-04T18:00:00Z'), 'proj@group',
+      id, 'Projects', true, true, 'for Claude: weekly review', new Date('2026-12-04T18:00:00Z'), 'proj@group',
     ]);
-    assert.throws(() => minter.mint(2), /row 2 has a webkey/);
-    assert.throws(() => minter.mint(4), /row 4: write needs projects style/);
-    assert.throws(() => minter.mint(6), /row 6: no calendar named Nonesuch in the Calendar list/);
-    assert.throws(() => minter.mint(7), /row 7: no calendar/);
-    assert.equal(minter.mint(5).swiss, 'swiss2');
+    assert.equal(minter.grantId(2), id, 'a row keeps its id');
+    assert.throws(() => minter.grantId(4), /row 4: write needs projects style/);
+    assert.throws(() => minter.grantId(6), /row 6: no calendar named Nonesuch in the Calendar list/);
+    assert.throws(() => minter.grantId(7), /row 7: no calendar/);
+    assert.equal(minter.grantId(5), sha256('swiss2'));
+    assert.throws(() => table.lookup('swiss1'), /no such webkey/, 'a grant is reached only through a guest');
   });
 
   await t.test('a read-only projects webkey lists the calendar with each project\'s status', () => {
     const { minter, E, calls } = story();
-    const cal = E(minter.mint(3).swiss);
+    const cal = E(minter.grantId(3));
     const found = cal.list();
     assert.equal(found.from, '2025-12-04');
     assert.equal(found.through, '2027-03-05');
@@ -187,7 +188,7 @@ test('gcal', async t => {
 
   await t.test('without projects style: events, no status', () => {
     const { minter, E } = story();
-    const cal = E(minter.mint(5).swiss);
+    const cal = E(minter.grantId(5));
     assert.deepEqual(cal.list().events, [
       { id: 'w1', title: 'Roofer: estimate reply', start: '2026-12-02', end: '2026-12-03', allDay: true, description: '' },
     ]);
@@ -195,7 +196,7 @@ test('gcal', async t => {
 
   await t.test('narrowing: search terms add up; the window only shrinks', () => {
     const { minter, E, calls } = story();
-    const cal = E(minter.mint(3).swiss);
+    const cal = E(minter.grantId(3));
     assert.deepEqual(cal.list({ search: 'roof' }).events.map(e => e.id), ['p1']);
     assert.equal(calls.at(-1), 'list proj@group q=roof');
     const soon = cal.list({ from: '2026-12-01', through: '2026-12-09' });
@@ -218,7 +219,7 @@ test('gcal', async t => {
 
   await t.test('get: an event on its calendar, and no other', () => {
     const { minter, E } = story();
-    const cal = E(minter.mint(3).swiss);
+    const cal = E(minter.grantId(3));
     assert.throws(() => cal.get('w1'), /Not Found/);
     assert.throws(() => cal.get('px'), /not found: px/);
     assert.throws(() => cal.get('../calendars'), /event: not an event id/);
@@ -227,12 +228,12 @@ test('gcal', async t => {
 
   await t.test("review moves a project to its priority's weekday in a later week, and logs it first", () => {
     const { minter, E, log, store, locks } = story();
-    const { swiss } = minter.mint(2);
-    const cal = E(swiss);
+    const id = minter.grantId(2);
+    const cal = E(id);
     const moved = cal.review('p1', { week: '2026-12-13', priority: 'Normal' });
     assert.deepEqual([moved.start, moved.end, moved.overdue, moved.priority], ['2026-12-16', '2026-12-17', false, 'Normal']);
     assert.deepEqual(plain(log), [
-      ['2026-12-04T18:00:00.000Z', sha256(swiss), 'review', 'p1',
+      ['2026-12-04T18:00:00.000Z', id, 'review', 'p1',
         '{"start":"2026-12-01","end":"2026-12-02"}', '{"start":"2026-12-16","end":"2026-12-17"}'],
     ]);
     // any day of the week will do; a 2-day project stays 2 days
@@ -244,7 +245,7 @@ test('gcal', async t => {
 
   await t.test('review refuses this week, the past, timed and recurring events, and odd arguments', () => {
     const { minter, E, log, calls } = story();
-    const cal = E(minter.mint(2).swiss);
+    const cal = E(minter.grantId(2));
     for (const [id, opts, err] of [
       ['p1', { week: '2026-12-04', priority: 'Low' }, /review: 2026-12-03 is not after this week/],
       ['p1', { week: '2026-11-01', priority: 'High' }, /review: 2026-11-03 is not after this week/],
@@ -264,7 +265,7 @@ test('gcal', async t => {
 
   await t.test('note appends plain text, escaped; what was there stays', () => {
     const { minter, E, log } = story();
-    const cal = E(minter.mint(2).swiss);
+    const cal = E(minter.grantId(2));
     const it = cal.note('p1', 'called <adjuster> & left msg\nsee thread');
     assert.equal(it.description, 'call adjuster<br>called &lt;adjuster&gt; &amp; left msg<br>see thread');
     assert.equal(cal.note('p2', 'first').description, 'first');
@@ -278,7 +279,7 @@ test('gcal', async t => {
 
   await t.test('no Log sheet, no writes', () => {
     const { minter, E, calls } = story({ withLog: false });
-    const cal = E(minter.mint(2).swiss);
+    const cal = E(minter.grantId(2));
     assert.throws(() => cal.note('p1', 'hi'), /no Log sheet/);
     assert.throws(() => cal.review('p1', { week: '2026-12-13', priority: 'High' }), /no Log sheet/);
     assert.ok(!calls.some(c => c.startsWith('patch')));
@@ -287,7 +288,7 @@ test('gcal', async t => {
 
   await t.test('the row steers the webkey: change its calendar, and it is refused; uncheck write, and it reads', () => {
     const { calendars, list, minter, E } = story();
-    const cal = E(minter.mint(2).swiss);
+    const cal = E(minter.grantId(2));
     calendars[1][2] = false;
     assert.throws(() => cal.note('p1', 'hi'), /no such method: note/);
     assert.equal(cal.get('p1').id, 'p1');
@@ -297,7 +298,7 @@ test('gcal', async t => {
     assert.equal(cal.get('p1').priority, undefined);
     calendars[1][3] = true;
     calendars[1][1] = 'Waiting';
-    assert.throws(() => cal.list(), /revoked: the calendar changed since minting/);
+    assert.throws(() => cal.list(), /revoked: the calendar changed since the row got its id/);
     calendars[1][1] = 'Projects';
     assert.equal(cal.list().events.length, 6);
     list[1][1] = 'proj2@group'; // a new calendar named Projects
@@ -307,20 +308,6 @@ test('gcal', async t => {
     assert.throws(() => cal.list(), /revoked/);
     list.pop();
     calendars[1][0] = '';
-    assert.throws(() => cal.list(), /no such webkey/);
-  });
-
-  await t.test('the client: chain to narrow, then fire', async () => {
-    const { minter, call } = story();
-    const cal = makeCalendar(call(minter.mint(2).swiss));
-    const found = await cal.search('GF').search('audit').through('2026-12-31').list();
-    assert.deepEqual([found.search, found.through, found.events.map(e => e.id)], ['GF audit', '2026-12-31', ['p2']]);
-    assert.equal((await cal.event('p2').review({ week: '2026-12-20', priority: 'Low' })).start, '2026-12-24');
-    assert.equal((await cal.event('p2').note('done')).description, 'done');
-    assert.deepEqual(narrow({ from: '2026-12-01', through: '2027-01-31' }, { from: '2026-11-01', through: '2026-12-31' }), {
-      from: '2026-12-01',
-      through: '2026-12-31',
-    });
-    assert.throws(() => cal.from('2027-01-01').through('2026-12-01'), /from 2027-01-01 is after through 2026-12-01/);
+    assert.throws(() => cal.list(), /revoked: no such grant/);
   });
 });

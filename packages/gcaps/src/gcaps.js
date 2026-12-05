@@ -66,6 +66,8 @@ const ensureSheet_ = (doc, { sheetName, hd }) => {
  * @property {(field: (name: string) => unknown, id: string, table: GrantTable_) => object | null} revive
  *   id: whose request this is, for the log
  * @property {(field: (name: string) => unknown) => object} [describe] what a grant reaches
+ * @property {true} [webkey] a webkey reaches its rows: invitations and
+ *   guests. A grant's rows are reached only through a guest, by grant().
  */
 
 /**
@@ -126,12 +128,19 @@ const makeCapTable_ = ({ sheets, digest }) => {
     },
   });
   return freeze({
+    /**
+     * a grant's authority, as a guest's stub gets it; for code that holds
+     * the sheets already (doPost hands a webkey's holder only lookup)
+     */
+    grant: table.grant,
     /** @param {unknown} swiss from the webkey's holder */
     lookup(swiss) {
       if (typeof swiss !== 'string' || !swiss) throw Error('no such webkey');
       const id = webkeyId_(digest, swiss);
       const hit = find(id);
-      const cap = hit && hit.rowType.revive(hit.field, id, table);
+      // a grant row's id is no webkey: every call to a grant goes through
+      // a guest's stub, so it's noted to the guest's blame
+      const cap = hit && hit.rowType.webkey && hit.rowType.revive(hit.field, id, table);
       if (!cap) throw Error('no such webkey');
       return cap;
     },
@@ -139,13 +148,13 @@ const makeCapTable_ = ({ sheets, digest }) => {
 };
 
 /**
- * For the owner: give rows of a kind's sheet webkeys.
+ * For the owner: give a grant row its id, for sharing.
  *
  * @param {object} powers
  * @param {WebkeysSheet | null} powers.sheet
  * @param {string} powers.sheetName
  * @param {(s: string) => number[]} powers.digest SHA-256, for ids
- * @param {() => string} powers.random a new swiss number
+ * @param {() => string} powers.random a new swiss number, hashed for an id and dropped
  * @param {() => Date} powers.now
  * @param {(field: (name: string) => unknown, rowNum: number) => Record<string, string>} powers.prepare
  *   checks a row for its kind, and says what else to fill in
@@ -163,27 +172,17 @@ const makeMinter_ = ({ sheet, sheetName, digest, random, now, prepare }) => {
   const fill = rowNum => {
     const { row, col } = readRow(rowNum);
     const cells = prepare(name => row[col(name)], rowNum);
-    if (row[col('id')]) throw Error(`row ${rowNum} has a webkey; clear its id to make a new one`);
     const swiss = random();
     const id = webkeyId_(digest, swiss);
     for (const [name, value] of Object.entries(cells)) sheet.getRange(rowNum, col(name) + 1).setValue(value);
     sheet.getRange(rowNum, col('id') + 1).setValue(id);
     sheet.getRange(rowNum, col('created') + 1).setValue(now()); // a Date: Sheets stores a date-time, not text
-    return { swiss, id };
+    return { id };
   };
   return freeze({
     /**
-     * give a row that's ready (and has no id yet) an id; the swiss number
-     * is the webkey's secret, so it's not kept
-     * @param {number} rowNum 1-based, as in the sheet
-     */
-    mint(rowNum) {
-      const { swiss } = fill(rowNum);
-      return { swiss };
-    },
-    /**
-     * the row's id, for invitations to point at; a row without one gets
-     * one, whose swiss number nobody keeps, so it has no webkey of its own
+     * the row's id, for shares to point at; a row without one gets one,
+     * whose swiss number nobody keeps: no webkey reaches it
      * @param {number} rowNum 1-based, as in the sheet
      */
     grantId(rowNum) {

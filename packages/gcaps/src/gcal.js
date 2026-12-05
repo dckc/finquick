@@ -164,15 +164,16 @@ const calendarPrepare_ = listSheet => (field, rowNum) => {
 
 /**
  * @typedef {object} CalendarRow_ what a Calendars row grants, as it says now
- * @property {string} calendarId as minted
+ * @property {string} calendarId as recorded when the row got its id
  * @property {boolean} projects projects style: status, and (with write) review and note
  * @property {boolean} write
- * @property {string} webkey the webkey's id, for the log
+ * @property {string} webkey whose call this is (a guest's id), for the log
  */
 
 /**
  * For the cap table: a Calendars row, revived. If its calendar no longer
- * names the calendar it was minted for, the webkey is refused: mint again.
+ * names the calendar it got its id for, it's refused: clear its id, and
+ * share it again.
  * Write without projects style revives read-only.
  * @template T
  * @param {Pick<WebkeysSheet, 'getDataRange'> | null} listSheet
@@ -183,7 +184,7 @@ const calendarRevive_ = (listSheet, make) => (field, webkey) => {
   const calendarId = String(field('calendarId') || '');
   if (!calendarId) return null;
   const ids = calendarIdsNamed_(listSheet, String(field('calendar')).trim());
-  if (ids.length !== 1 || ids[0] !== calendarId) throw Error('revoked: the calendar changed since minting');
+  if (ids.length !== 1 || ids[0] !== calendarId) throw Error('revoked: the calendar changed since the row got its id');
   const projects = field('projects style') === true;
   return make({ calendarId, projects, write: projects && field('write') === true, webkey });
 };

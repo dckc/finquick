@@ -160,6 +160,7 @@ const makeHost_ = ({ guests, shares, invitations, digest, random, now }) =>
  */
 const invitationRowType_ = ({ invitations, guests, shares, digest, random, now, withLock }) =>
   freeze({
+    webkey: true,
     revive(field, id, table) {
       if (!invitations || !guests || !shares) return null;
       const [inv, gs, sh] = [invitations, guests, shares];
@@ -267,6 +268,7 @@ const makeStub_ = (note, target) => {
  */
 const guestRowType_ = ({ shares, calls, now }) =>
   freeze({
+    webkey: true,
     revive(field, id, table) {
       if (!shares) return null;
       const sh = shares;

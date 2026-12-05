@@ -26,16 +26,6 @@ push:
 deploy: push
 	$(CLASP) deploy $(if $(DEPLOYMENT_ID),--deploymentId $(DEPLOYMENT_ID)) --description "$(shell git describe --always --dirty)"
 
-# make cache WEBKEY=~/.config/gcaps/hail-roof.webkey OUT=~/dmfin/.tmp/cache-gmail/hail-roof
-# and, to narrow the webkey's query: REFINE=after:2001/01/01
-cache:
-	node scripts/mail-cache.js $(WEBKEY) $(OUT) $(if $(REFINE),'$(REFINE)')
-
-# make key KEY=~/dmfin/.tmp/keys/fin-agent.webkey: paste a webkey, unseen;
-# it's saved 0600, and its row id's first 8 hex digits are printed
-key:
-	node scripts/save-webkey.js $(KEY)
-
 # give an agent an invitation to be a guest: paste it, unseen; it waits
 # in the agent's inbox (the keyring, service gcaps-inbox) until adopted
 give:
@@ -45,9 +35,4 @@ give:
 keys:
 	node scripts/keyring.js list
 
-# make import NAME=fin-agent KEY=~/dmfin/.tmp/keys/fin-agent.webkey:
-# a webkey file into the keyring; then delete the file
-import:
-	node scripts/keyring.js import $(NAME) $(KEY)
-
-.PHONY: test typecheck create push deploy cache key give keys import
+.PHONY: test typecheck create push deploy give keys

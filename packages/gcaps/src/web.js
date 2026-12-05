@@ -11,16 +11,6 @@
  */
 
 /**
- * A page that reads its webkey from the fragment and lists the threads;
- * without one, a box to paste a webkey into, unseen, and check its robot.
- */
-function doGet() {
-  const page = HtmlService.createTemplateFromFile('page');
-  page.hashicon = HtmlService.createHtmlOutputFromFile('hashicon').getContent();
-  return page.evaluate().setTitle('Mail query');
-}
-
-/**
  * POST { s, path, method, args } (as text/plain; the response comes by
  * way of a redirect) and get { ok } or { error }. path, if given, names
  * what to call from what s designates: ['projects'] from a guest's
@@ -41,22 +31,11 @@ function doPost(e, io) {
 }
 
 /**
- * page.html's way in, by way of google.script.run: the same as doPost.
- *
- * @param {unknown} s
- * @param {unknown} method
- * @param {unknown} args
- * @param {Parameters<typeof webCapTable_>[0]} [io]
- */
-function invoke(s, method, args, io) {
-  return invoke_(webCapTable_(io).lookup(s), method, args || []);
-}
-
-/**
- * The capability table over the spreadsheet where mint was (script
- * property spreadsheet): Webkeys rows for mail, Calendars rows for
- * calendars, with what each reaches; Invitations rows, which
- * introduce guests; Guests rows, whose shares name grants. Private (its name ends
+ * The capability table over the spreadsheet where the owner shared from
+ * (script property spreadsheet): Webkeys rows for mail, Calendars rows
+ * for calendars, with what each reaches; Invitations rows, which
+ * introduce guests; Guests rows, whose shares name grants. A webkey
+ * reaches only invitations and guests. Private (its name ends
  * in _), so google.script.run can't call it.
  *
  * @param {object} io

@@ -8,52 +8,8 @@
 function onOpen(_e, { ui = SpreadsheetApp.getUi() } = {}) {
   ui.createMenu('Webkeys')
     .addItem('Share the selected row with a guest', 'shareSelectedRow')
-    .addItem('Mint webkey for selected row', 'mintSelectedRow')
     .addItem('Set up Calendars sheet', 'setupCalendars')
     .addToUi();
-}
-
-/**
- * Give the selected row of the Webkeys or Calendars sheet a webkey, to
- * copy or download, never shown: a robot drawn from the row's id says
- * which it is. Without a Webkeys sheet, make one.
- *
- * @param {unknown} _nonce
- * @param {object} io
- * @param {GoogleAppsScript.Base.Ui} [io.ui]
- * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} [io.doc]
- * @param {GoogleAppsScript.Utilities.Utilities} [io.utilities]
- * @param {(s: string) => number[]} [io.digest]
- * @param {() => string} [io.random]
- * @param {() => Date} [io.now]
- * @param {GoogleAppsScript.Properties.Properties} [io.props]
- * @param {string | null} [io.webAppUrl] the deployment's /exec URL; not
- *   ScriptApp.getService().getUrl(), which can name another deployment
- * @param {GoogleAppsScript.HTML.HtmlService} [io.html]
- */
-function mintSelectedRow(_nonce, {
-  ui = SpreadsheetApp.getUi(),
-  doc = SpreadsheetApp.getActive(),
-  utilities = Utilities,
-  digest = s => utilities.computeDigest(utilities.DigestAlgorithm.SHA_256, s, utilities.Charset.UTF_8),
-  random = () => (utilities.getUuid() + utilities.getUuid()).replace(/-/g, ''), // v4 UUIDs: 244 random bits
-  now = () => new Date(),
-  props = PropertiesService.getScriptProperties(),
-  webAppUrl = props.getProperty('webAppUrl'),
-  html = HtmlService,
-} = {}) {
-  asOwner_();
-  if (!webAppUrl) throw Error("Set script property webAppUrl to the deployment's /exec URL.");
-  if (!doc.getSheetByName(WEBKEYS.sheetName)) {
-    doc.insertSheet(WEBKEYS.sheetName).appendRow([...WEBKEYS.hd]);
-    ui.alert(`Made a ${WEBKEYS.sheetName} sheet. Put a Gmail query and a note in a row, select it, and mint again.`);
-    return;
-  }
-  const { sheet, sheetName, rowNum, prepare } = selectedGrant_(doc);
-  props.setProperty('spreadsheet', doc.getId()); // where the web app finds the table
-  const minter = makeMinter_({ sheet, sheetName, digest, random, now, prepare });
-  const { swiss } = minter.mint(rowNum);
-  showSecret_({ ui, html, digest, webAppUrl, swiss, what: 'webkey' });
 }
 
 /**
@@ -72,7 +28,8 @@ function mintSelectedRow(_nonce, {
  * @param {() => string} [io.random]
  * @param {() => Date} [io.now]
  * @param {GoogleAppsScript.Properties.Properties} [io.props]
- * @param {string | null} [io.webAppUrl] as for mintSelectedRow
+ * @param {string | null} [io.webAppUrl] the deployment's /exec URL; not
+ *   ScriptApp.getService().getUrl(), which can name another deployment
  * @param {GoogleAppsScript.HTML.HtmlService} [io.html]
  */
 function shareSelectedRow(_nonce, {
@@ -89,7 +46,7 @@ function shareSelectedRow(_nonce, {
   asOwner_();
   if (!webAppUrl) throw Error("Set script property webAppUrl to the deployment's /exec URL.");
   // first, so the sheets are there (Calls, for one) even if you cancel
-  for (const table of [GUESTS, SHARES, INVITATIONS, CALLS]) ensureSheet_(doc, table);
+  for (const table of [WEBKEYS, GUESTS, SHARES, INVITATIONS, CALLS]) ensureSheet_(doc, table);
   const { sheet, sheetName, rowNum, prepare } = selectedGrant_(doc);
   /** @param {string} question */
   const ask = question => {
@@ -126,7 +83,7 @@ function shareSelectedRow(_nonce, {
     ui.alert(`Shared: ${guest} sees it as ${name}.`);
     return;
   }
-  showSecret_({ ui, html, digest, webAppUrl, swiss, what: 'invitation' });
+  showInvitation_({ ui, html, digest, webAppUrl, swiss });
 }
 
 /**
@@ -148,24 +105,23 @@ const selectedGrant_ = doc => {
 };
 
 /**
- * The dialog that hands over a secret: copy or download, never shown; a
- * robot drawn from its id says which it is.
+ * The dialog that hands over an invitation: copy or download, never
+ * shown; a robot drawn from its id says which it is.
  * @param {object} it
  * @param {GoogleAppsScript.Base.Ui} it.ui
  * @param {GoogleAppsScript.HTML.HtmlService} it.html
  * @param {(s: string) => number[]} it.digest
  * @param {string} it.webAppUrl
  * @param {string} it.swiss
- * @param {'webkey' | 'invitation'} it.what
  */
-const showSecret_ = ({ ui, html, digest, webAppUrl, swiss, what }) => {
+const showInvitation_ = ({ ui, html, digest, webAppUrl, swiss }) => {
   const page = html.createTemplateFromFile('mint');
   page.webkey = `${webAppUrl}#s=${swiss}`;
   page.base = webAppUrl;
   page.id = webkeyId_(digest, swiss);
-  page.what = what;
+  page.what = 'invitation';
   page.hashicon = html.createHtmlOutputFromFile('hashicon').getContent();
-  ui.showModalDialog(page.evaluate().setWidth(520).setHeight(200), what === 'webkey' ? 'Webkey' : 'Invitation');
+  ui.showModalDialog(page.evaluate().setWidth(520).setHeight(200), 'Invitation');
 };
 
 /**
@@ -217,7 +173,7 @@ function setupCalendars(_nonce, {
     cals.hideColumns(col('calendarId'));
   }
   if (!doc.getSheetByName(LOG.sheetName)) doc.insertSheet(LOG.sheetName).appendRow([...LOG.hd]);
-  ui.alert(`Listed ${rows.length} calendars. In the ${CALENDARS.sheetName} sheet, pick a calendar in a row, select the row, and mint.`);
+  ui.alert(`Listed ${rows.length} calendars. In the ${CALENDARS.sheetName} sheet, pick a calendar in a row, select the row, and share it with a guest.`);
 }
 
 /**
@@ -246,7 +202,7 @@ function onEdit(e) {
  * Apps Script hands every global function whose name lacks a trailing _
  * to google.script.run, running as the owner, for anyone who can load
  * the web app. Every webkey carries the web app's URL, so that's every
- * webkey's holder, and with it the menu's authority to mint. A menu
+ * webkey's holder, and with it the menu's authority to share. A menu
  * should be reachable only by those who hold it; here, the only way left
  * is to ask who's calling. (Called that way, the active user is
  * anonymous, '', so it's not the owner.) The cure: the menu in a script
