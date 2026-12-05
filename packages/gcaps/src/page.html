@@ -11,6 +11,13 @@
     </style>
   </head>
   <body>
+    <p id="robot"></p>
+    <form id="paste" hidden>
+      <label>Paste a webkey (it isn't shown):
+        <input type="password" name="key" size="40" autocomplete="off" spellcheck="false" /></label>
+      <span id="pasted"></span>
+      <button type="button" id="save" disabled>Download</button>
+    </form>
     <form id="refine" hidden>
       <label>Narrow the query: <input name="refine" size="40" placeholder="after:2001/01/01 from:someone" /></label>
       <button>Search</button>
@@ -19,6 +26,7 @@
     <table hidden id="list">
       <thead><tr><th>date</th><th>from</th><th>subject</th><th></th></tr></thead>
     </table>
+    <?!= hashicon ?>
     <script>
       // The webkey is the fragment, #s=...; the server never sees it in a URL.
       const status = document.getElementById('status');
@@ -80,10 +88,43 @@
         }
         list.hidden = false;
       };
+      /** draw a webkey's robot, and its row id's first 8 hex digits, in el */
+      const showRobot = async (el, s) => {
+        const id = await webkeyId(s);
+        el.replaceChildren(hashicon(document, hexBytes(id)), ` row id ${id.slice(0, 8)}…`);
+      };
+      // No webkey: paste one, unseen; check its robot; download it.
+      const pasteBox = () => {
+        const paste = document.getElementById('paste');
+        const pasted = document.getElementById('pasted');
+        const save = document.getElementById('save');
+        status.textContent = '';
+        paste.hidden = false;
+        paste.onsubmit = ev => ev.preventDefault();
+        paste.elements.key.oninput = async () => {
+          const text = paste.elements.key.value.trim();
+          const s = new URLSearchParams(text.split('#')[1] || '').get('s');
+          save.disabled = !s;
+          if (!s) {
+            pasted.textContent = text ? 'not a webkey: expected https://...#s=...' : '';
+            pasted.className = text ? 'err' : '';
+            return;
+          }
+          pasted.className = '';
+          await showRobot(pasted, s).catch(fail);
+          save.onclick = async () => {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([`${text}\n`], { type: 'text/plain' }));
+            a.download = `webkey-${(await webkeyId(s)).slice(0, 8)}.webkey`;
+            a.click();
+          };
+        };
+      };
       google.script.url.getLocation(async loc => {
         try {
           const s = new URLSearchParams(loc.hash).get('s');
-          if (!s) throw Error('no webkey: expected #s=...');
+          if (!s) return pasteBox();
+          await showRobot(document.getElementById('robot'), s);
           const mail = E(s);
           form.onsubmit = ev => {
             ev.preventDefault();

@@ -65,8 +65,18 @@ selected row** makes the sheet if it's missing.
    note, e.g. `for Claude: hail roof`.
 2. Select the row and pick **Webkeys > Mint webkey for selected row**.
    The row gets an `id` (the SHA-256 of the webkey's secret) and a
-   `created` time. Copy the webkey from the dialog; it isn't shown again.
-3. To revoke it, delete the row, or clear its `id` (then you can mint
+   `created` time. The dialog doesn't show the webkey, so no one can
+   read it over your shoulder: **Copy** or **Download** it, now; it
+   isn't offered again. A robot's face drawn from the `id`, and the
+   id's first 8 hex digits, say which row it's for.
+4. Paste it where it goes, unseen:
+   - `make key KEY=~/dmfin/.tmp/keys/fin-agent.webkey` reads it without
+     echoing, saves it mode 0600 (never over a file), and prints the
+     id's first 8 hex digits.
+   - The web app's page, opened without a webkey (the bare `/exec` URL),
+     takes one in a hidden box, draws its robot, and downloads it.
+     Opened with one, it draws that webkey's robot.
+5. To revoke it, delete the row, or clear its `id` (then you can mint
    the row again, for a new webkey). Clearing the query also stops it.
 
 Minting also sets script property `spreadsheet` to this spreadsheet's

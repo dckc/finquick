@@ -1,0 +1,60 @@
+<!doctype html>
+<html>
+  <head>
+    <base target="_top" />
+    <style>
+      body { font: 14px system-ui, sans-serif; margin: 8px; }
+      .key { display: flex; align-items: center; gap: 8px; }
+      .err { color: #b00; }
+    </style>
+  </head>
+  <body>
+    <!-- The webkey is never shown: it goes to the clipboard or a file. Its
+         robot and id (in the sheet too) say which row it is. -->
+    <div class="key">
+      <span id="robot" data-id="<?= id ?>"></span>
+      <code><?= base ?>#s=••••••••</code>
+    </div>
+    <p>Row id <code><?= id.slice(0, 8) ?></code>…; this webkey isn't shown, here or again.</p>
+    <p>
+      <button id="copy">Copy</button>
+      <button id="save">Download</button>
+      <span id="status"></span>
+    </p>
+    <input type="hidden" id="key" value="<?= webkey ?>" />
+    <?!= hashicon ?>
+    <script>
+      const key = document.getElementById('key').value;
+      const robot = document.getElementById('robot');
+      const status = document.getElementById('status');
+      const say = (text, bad) => {
+        status.textContent = text;
+        status.className = bad ? 'err' : '';
+      };
+      robot.append(hashicon(document, hexBytes(robot.dataset.id)));
+      document.getElementById('copy').onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(key);
+          say('Copied.');
+          return;
+        } catch (err) {
+          console.warn('clipboard API refused; trying execCommand', err);
+        }
+        const ta = Object.assign(document.createElement('textarea'), { value: key });
+        Object.assign(ta.style, { position: 'fixed', opacity: '0' });
+        document.body.append(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        say(ok ? 'Copied.' : "Couldn't copy here; use Download.", !ok);
+      };
+      document.getElementById('save').onclick = () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([`${key}\n`], { type: 'text/plain' }));
+        a.download = `webkey-${robot.dataset.id.slice(0, 8)}.webkey`;
+        a.click();
+        say('Downloaded; chmod 600 it.');
+      };
+    </script>
+  </body>
+</html>

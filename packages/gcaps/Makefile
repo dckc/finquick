@@ -31,4 +31,9 @@ deploy: push
 cache:
 	node scripts/mail-cache.js $(WEBKEY) $(OUT) $(if $(REFINE),'$(REFINE)')
 
-.PHONY: test typecheck create push deploy cache
+# make key KEY=~/dmfin/.tmp/keys/fin-agent.webkey: paste a webkey, unseen;
+# it's saved 0600, and its row id's first 8 hex digits are printed
+key:
+	node scripts/save-webkey.js $(KEY)
+
+.PHONY: test typecheck create push deploy cache key

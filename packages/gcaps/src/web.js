@@ -10,9 +10,14 @@
  * names Apps Script's globals (ambient authority).
  */
 
-/** a page that reads its webkey from the fragment and lists the threads */
+/**
+ * A page that reads its webkey from the fragment and lists the threads;
+ * without one, a box to paste a webkey into, unseen, and check its robot.
+ */
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('page').setTitle('Mail query');
+  const page = HtmlService.createTemplateFromFile('page');
+  page.hashicon = HtmlService.createHtmlOutputFromFile('hashicon').getContent();
+  return page.evaluate().setTitle('Mail query');
 }
 
 /**

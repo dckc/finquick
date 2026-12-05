@@ -13,8 +13,9 @@ function onOpen(_e, { ui = SpreadsheetApp.getUi() } = {}) {
 }
 
 /**
- * Give the selected row of the Webkeys or Calendars sheet a webkey, and
- * show it once. Without a Webkeys sheet, make one.
+ * Give the selected row of the Webkeys or Calendars sheet a webkey, to
+ * copy or download, never shown: a robot drawn from the row's id says
+ * which it is. Without a Webkeys sheet, make one.
  *
  * @param {unknown} _nonce
  * @param {object} io
@@ -59,12 +60,12 @@ function mintSelectedRow(_nonce, {
   props.setProperty('spreadsheet', doc.getId()); // where the web app finds the table
   const minter = makeMinter_({ sheet: selected.getSheet(), sheetName, digest, random, now, prepare });
   const { swiss } = minter.mint(selected.getRow());
-  const page = html.createTemplate(
-    '<p>Copy this webkey; it is not shown again.</p>' +
-      '<textarea readonly rows="5" style="width:100%" onclick="this.select()"><?= webkey ?></textarea>',
-  );
+  const page = html.createTemplateFromFile('mint');
   page.webkey = `${webAppUrl}#s=${swiss}`;
-  ui.showModalDialog(page.evaluate().setWidth(520).setHeight(220), 'Webkey');
+  page.base = webAppUrl;
+  page.id = webkeyId_(digest, swiss);
+  page.hashicon = html.createHtmlOutputFromFile('hashicon').getContent();
+  ui.showModalDialog(page.evaluate().setWidth(520).setHeight(200), 'Webkey');
 }
 
 /**
