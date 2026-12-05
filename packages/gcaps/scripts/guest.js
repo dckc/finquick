@@ -81,9 +81,9 @@ export const makeGuest = ({ names, inbox, fetch, outbox, note }) => {
         mine.push({ name, about });
         if (!HOST.test(about)) continue;
         try {
-          /** @type {{ name: string, grant: unknown }[]} */
           const webkey = await names.lookup(name);
           await note({ asked: name, path: [], method: 'list', args: [] });
+          /** @type {{ name: string, grant: unknown }[]} */
           const shared = await makeCall(webkey, fetch)('list');
           for (const s of shared) mine.push({ name: `${name}/${s.name}`, about: aboutGrant(s.grant) });
         } catch (e) {
