@@ -22,7 +22,7 @@ const webkeyId_ = (digest, swiss) =>
 /**
  * A sheet's rows, and its columns by name (in any order, below a header row).
  *
- * @param {Pick<WebkeysSheet, 'getDataRange'>} sheet
+ * @param {Pick<GridSheet, 'getDataRange'>} sheet
  * @param {string} sheetName for errors
  */
 const readTable_ = (sheet, sheetName) => {
@@ -74,7 +74,7 @@ const ensureSheet_ = (doc, { sheetName, hd }) => {
  *
  * @typedef {object} TableSheet_
  * @property {string} sheetName
- * @property {Pick<WebkeysSheet, 'getDataRange'> | null} sheet
+ * @property {Pick<GridSheet, 'getDataRange'> | null} sheet
  * @property {RowType_} rowType
  */
 
@@ -150,7 +150,7 @@ const makeCapTable_ = ({ sheets, digest }) => {
  * For the owner: give a grant row its id, for sharing.
  *
  * @param {object} powers
- * @param {WebkeysSheet | null} powers.sheet
+ * @param {GridSheet | null} powers.sheet
  * @param {string} powers.sheetName
  * @param {(s: string) => number[]} powers.digest SHA-256, for ids
  * @param {() => string} powers.random a new swiss number, hashed for an id and dropped

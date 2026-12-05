@@ -14,7 +14,7 @@ typecheck:
 # once: a new spreadsheet with this script bound to it; writes .clasp.json
 create:
 	cp src/appsscript.json appsscript.json.keep # create writes a default one
-	$(CLASP) create --type sheets --title "Agent webkeys" --rootDir src
+	$(CLASP) create --type sheets --title "Agent rights" --rootDir src
 	mv appsscript.json.keep src/appsscript.json
 	if [ -f src/.clasp.json ]; then mv src/.clasp.json .; fi # clasp 2.4.2 puts it in rootDir
 

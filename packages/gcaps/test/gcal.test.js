@@ -115,7 +115,7 @@ test('gcal', async t => {
     const table = makeCapTable_({
       digest,
       sheets: [
-        { sheetName: 'Webkeys', sheet: null, rowType: { revive: () => null } },
+        { sheetName: 'Mail', sheet: null, rowType: { revive: () => null } },
         {
           sheetName: 'Calendars',
           sheet: sheetOf(calendars),

@@ -126,7 +126,7 @@ const refineEvents_ = (today, refine) => {
 
 /**
  * The ids of the calendars the Calendar list sheet names so.
- * @param {Pick<WebkeysSheet, 'getDataRange'> | null} listSheet
+ * @param {Pick<GridSheet, 'getDataRange'> | null} listSheet
  * @param {string} name
  */
 const calendarIdsNamed_ = (listSheet, name) => {
@@ -156,7 +156,7 @@ const calendarListRows_ = calendar => {
 /**
  * For the minter: a Calendars row's calendar must be named once in the
  * Calendar list; its id goes in the row. Write needs projects style.
- * @param {Pick<WebkeysSheet, 'getDataRange'> | null} listSheet
+ * @param {Pick<GridSheet, 'getDataRange'> | null} listSheet
  * @returns {(field: (name: string) => unknown, rowNum: number) => Record<string, string>}
  */
 const calendarPrepare_ = listSheet => (field, rowNum) => {
@@ -185,7 +185,7 @@ const calendarPrepare_ = listSheet => (field, rowNum) => {
  * share it again.
  * Write without projects style revives read-only.
  * @template T
- * @param {Pick<WebkeysSheet, 'getDataRange'> | null} listSheet
+ * @param {Pick<GridSheet, 'getDataRange'> | null} listSheet
  * @param {(row: CalendarRow_) => T} make
  * @returns {(field: (name: string) => unknown, webkey: string) => T | null}
  */

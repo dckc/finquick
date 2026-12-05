@@ -1,5 +1,5 @@
 // gcaps.test.js -- run with: make test
-// The story from gcaps.js: a roof claim, told with a made-up Webkeys sheet and mail.
+// The story from gcaps.js: a roof claim, told with a made-up Mail sheet and mailbox.
 // A grant is reached as a guest's stub reaches it: table.grant(id).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -57,7 +57,7 @@ const fakeGmail = calls => ({
   },
 });
 
-// The Webkeys sheet, as the owner filled it in: a row for Claude, one
+// The Mail sheet, as the owner filled it in: a row for Claude, one
 // for the owner, and one not ready yet.
 const makeIO = () => {
   const grid = [
@@ -99,8 +99,8 @@ test('gcaps', async t => {
     const io = makeIO();
     const { sheet, digest, random, now, gmail, base64 } = io;
     const revive = mailRevive_(query => makeMailQuery_({ gmail, base64 }, query));
-    const table = makeCapTable_({ digest, sheets: [{ sheetName: 'Webkeys', sheet, rowType: { revive, describe: mailDescribe_ } }] });
-    const minter = makeMinter_({ sheet, sheetName: 'Webkeys', digest, random, now, prepare: mailPrepare_ });
+    const table = makeCapTable_({ digest, sheets: [{ sheetName: 'Mail', sheet, rowType: { revive, describe: mailDescribe_ } }] });
+    const minter = makeMinter_({ sheet, sheetName: 'Mail', digest, random, now, prepare: mailPrepare_ });
     /** @param {unknown} id a grant's id, as a share names it */
     const E = id =>
       new Proxy({}, {
@@ -206,9 +206,9 @@ test('gcaps', async t => {
   await t.test('a row gets an id when it has a query', () => {
     const { minter } = story();
     assert.throws(() => minter.grantId(4), /row 4: no query/);
-    assert.throws(() => minter.grantId(1), /row 1: not a Webkeys row/);
-    assert.throws(() => minter.grantId(9), /row 9: not a Webkeys row/);
-    assert.throws(() => makeCapTable_({ digest: () => [], sheets: [{ sheetName: 'Webkeys', sheet: null, rowType: { revive: () => null } }] }).lookup('x'), /no such webkey/);
-    assert.throws(() => makeMinter_({ sheet: null, sheetName: 'Webkeys' }), /no Webkeys sheet/);
+    assert.throws(() => minter.grantId(1), /row 1: not a Mail row/);
+    assert.throws(() => minter.grantId(9), /row 9: not a Mail row/);
+    assert.throws(() => makeCapTable_({ digest: () => [], sheets: [{ sheetName: 'Mail', sheet: null, rowType: { revive: () => null } }] }).lookup('x'), /no such webkey/);
+    assert.throws(() => makeMinter_({ sheet: null, sheetName: 'Mail' }), /no Mail sheet/);
   });
 });

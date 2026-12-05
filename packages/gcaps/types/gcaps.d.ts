@@ -41,11 +41,11 @@ interface GmailThread {
 }
 
 /**
- * The Webkeys sheet: the capability table, one row per webkey. A
+ * A sheet as a grid of cells: read them all, set one. A
  * Spreadsheet.Sheet is one; its getValues() says any[][], but a cell
  * could hold anything, so: unknown.
  */
-interface WebkeysSheet {
+interface GridSheet {
   getDataRange(): { getValues(): unknown[][] };
   getRange(row: number, column: number): { setValue(value: string | Date): unknown };
 }
@@ -53,13 +53,13 @@ interface WebkeysSheet {
 /** The Gmail advanced service, as appsscript.json enables it: only what we read. */
 declare const Gmail: GmailReader;
 
-/** The Log sheet: a row per calendar write. */
+/** A sheet rows are added to: the Log, Calls. */
 interface LogSheet {
   appendRow(row: unknown[]): unknown;
 }
 
-/** A sheet the web app adds rows to and marks: Invitations, Sessions. */
-interface RowsSheet extends WebkeysSheet, LogSheet {}
+/** A sheet the web app adds rows to and marks: Invitations, Guests, Shares. */
+interface RowsSheet extends GridSheet, LogSheet {}
 
 /** An event's start or end: date for all-day events, dateTime otherwise. */
 interface CalendarEventTime {

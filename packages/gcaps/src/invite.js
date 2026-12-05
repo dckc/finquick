@@ -89,7 +89,7 @@ const daysOf_ = cell => {
  * A guest's shares that are live now: not expired, by name. An expiry
  * that isn't a date fails closed.
  *
- * @param {Pick<WebkeysSheet, 'getDataRange'>} shares
+ * @param {Pick<GridSheet, 'getDataRange'>} shares
  * @param {string} guest
  * @param {Date} now
  */
@@ -163,7 +163,7 @@ const makeHost_ = ({ guests, shares, invitations, digest, random, now }) =>
  * @param {object} powers
  * @param {RowsSheet | null} powers.invitations
  * @param {RowsSheet | null} powers.guests
- * @param {Pick<WebkeysSheet, 'getDataRange'> | null} powers.shares
+ * @param {Pick<GridSheet, 'getDataRange'> | null} powers.shares
  * @param {(s: string) => number[]} powers.digest
  * @param {() => string} powers.random
  * @param {() => Date} powers.now
@@ -273,7 +273,7 @@ const makeStub_ = (note, target) => {
  * grant's id, ends that one.
  *
  * @param {object} powers
- * @param {Pick<WebkeysSheet, 'getDataRange'> | null} powers.shares
+ * @param {Pick<GridSheet, 'getDataRange'> | null} powers.shares
  * @param {LogSheet | null} powers.calls
  * @param {() => Date} powers.now
  * @returns {RowType_}

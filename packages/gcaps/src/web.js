@@ -32,7 +32,7 @@ function doPost(e, io) {
 
 /**
  * The capability table over the spreadsheet where the owner shared from
- * (script property spreadsheet): Webkeys rows for mail, Calendars rows
+ * (script property spreadsheet): Mail rows for mail, Calendars rows
  * for calendars, with what each reaches; Invitations rows, which
  * introduce guests; Guests rows, whose shares name grants. A webkey
  * reaches only invitations and guests. Private (its name ends
@@ -79,8 +79,8 @@ function webCapTable_({
     digest,
     sheets: [
       {
-        sheetName: WEBKEYS.sheetName,
-        sheet: sheet(WEBKEYS.sheetName),
+        sheetName: MAIL.sheetName,
+        sheet: sheet(MAIL.sheetName),
         rowType: { revive: mailRevive_(query => makeMailQuery_({ gmail, base64 }, query)), describe: mailDescribe_ },
       },
       {

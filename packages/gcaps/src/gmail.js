@@ -6,11 +6,10 @@
  */
 
 /**
- * Mail grants (named before grants were reached only by guests): a row's
- * Gmail query says which threads it shows. Editing the query steers it;
+ * Mail grants: a row's Gmail query says which threads it shows. Editing the query steers it;
  * clearing the query, or the id, stops it.
  */
-const WEBKEYS = freeze({ sheetName: 'Webkeys', hd: freeze(['id', 'query', 'note', 'created']) });
+const MAIL = freeze({ sheetName: 'Mail', hd: freeze(['id', 'query', 'note', 'created']) });
 
 const MAX_THREADS = 100;
 
@@ -129,7 +128,7 @@ const makeMailQuery_ = ({ gmail, base64 }, query) => {
 };
 
 /**
- * A Webkeys row's authority: its query, if it has one.
+ * A Mail row's authority: its query, if it has one.
  * @param {(query: string) => object} make
  * @returns {RowType_['revive']}
  */
@@ -139,7 +138,7 @@ const mailRevive_ = make => field => {
 };
 
 /**
- * For the minter: a Webkeys row needs a query.
+ * For the minter: a Mail row needs a query.
  * @param {(name: string) => unknown} field
  * @param {number} rowNum
  * @returns {Record<string, string>}
@@ -150,7 +149,7 @@ const mailPrepare_ = (field, rowNum) => {
 };
 
 /**
- * For an invitation's amount: what a Webkeys row reaches.
+ * For an invitation's amount: what a Mail row reaches.
  * @param {(name: string) => unknown} field
  */
 const mailDescribe_ = field => ({ kind: 'mail', query: String(field('query')).trim() });

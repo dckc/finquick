@@ -1,19 +1,19 @@
 // @ts-check
-/** @file The owner's side: a Webkeys menu in the spreadsheet this script is bound to. */
+/** @file The owner's side: a Share menu in the spreadsheet this script is bound to. */
 
 /**
  * @param {unknown} _e
  * @param {{ ui?: GoogleAppsScript.Base.Ui }} io
  */
 function onOpen(_e, { ui = SpreadsheetApp.getUi() } = {}) {
-  ui.createMenu('Webkeys')
-    .addItem('Share the selected row with a guest', 'shareSelectedRow')
+  ui.createMenu('Share')
+    .addItem('Selected row, with a guest…', 'shareSelectedRow')
     .addItem('Set up Calendars sheet', 'setupCalendars')
     .addToUi();
 }
 
 /**
- * Share the selected row of the Webkeys or Calendars sheet with a guest
+ * Share the selected row of the Mail or Calendars sheet with a guest
  * (an agent's holder, say), under a name the guest sees it as. A guest
  * who hasn't accepted yet gets an invitation, to copy or download, never
  * shown; one who has sees the new name in their list. A row without an
@@ -46,7 +46,7 @@ function shareSelectedRow(_nonce, {
   asOwner_();
   if (!webAppUrl) throw Error("Set script property webAppUrl to the deployment's /exec URL.");
   // first, so the sheets are there (Calls, for one) even if you cancel
-  for (const table of [WEBKEYS, GUESTS, SHARES, INVITATIONS, CALLS]) ensureSheet_(doc, table);
+  for (const table of [MAIL, GUESTS, SHARES, INVITATIONS, CALLS]) ensureSheet_(doc, table);
   const { sheet, sheetName, rowNum, prepare } = selectedGrant_(doc);
   /** @param {string} question */
   const ask = question => {
@@ -87,7 +87,7 @@ function shareSelectedRow(_nonce, {
 }
 
 /**
- * The one selected row of the Webkeys or Calendars sheet, and how to
+ * The one selected row of the Mail or Calendars sheet, and how to
  * check it before it gets an id.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} doc
  */
@@ -95,11 +95,11 @@ const selectedGrant_ = doc => {
   const selected = doc.getActiveRange();
   const sheetName = selected ? selected.getSheet().getName() : '';
   const prepare =
-    sheetName === WEBKEYS.sheetName ? mailPrepare_
+    sheetName === MAIL.sheetName ? mailPrepare_
     : sheetName === CALENDARS.sheetName ? calendarPrepare_(doc.getSheetByName(CALENDAR_LIST.sheetName))
     : null;
   if (!selected || !prepare || selected.getNumRows() !== 1) {
-    throw Error(`Select one row of the ${WEBKEYS.sheetName} or ${CALENDARS.sheetName} sheet.`);
+    throw Error(`Select one row of the ${MAIL.sheetName} or ${CALENDARS.sheetName} sheet.`);
   }
   return { sheet: selected.getSheet(), sheetName, rowNum: selected.getRow(), prepare };
 };

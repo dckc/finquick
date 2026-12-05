@@ -12,7 +12,7 @@ every call noted to its blame.
 With `clasp login` done (it's in the repo's devDependencies):
 
 ```
-make create    # a spreadsheet, Agent webkeys, with this script bound to it
+make create    # a spreadsheet, Agent rights, with this script bound to it
 make push      # then, in the script editor, run onOpen once and grant what it asks
 make deploy    # note the deployment id: later, make deploy DEPLOYMENT_ID=AKf...
 ```
@@ -23,9 +23,9 @@ In the script editor's Project Settings, add script property
 Then share something:
 
 1. For mail, put a Gmail query (`label:agent roof claim`) and a note in
-   a row of the **Webkeys** sheet. For a calendar, pick **Webkeys > Set
+   a row of the **Mail** sheet. For a calendar, pick **Share > Set
    up Calendars sheet** and pick a calendar in a row of **Calendars**.
-2. Select the row and pick **Webkeys > Share the selected row with a
+2. Select the row and pick **Share > Selected row, with a
    guest**: the guest (`claude`), the name it sees (`projects`), and
    days, or none. Copy the invitation; it isn't shown.
 3. Give it to the agent, and let the agent in:
