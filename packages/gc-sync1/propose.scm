@@ -26,15 +26,37 @@
 (use-modules (gnucash app-utils))   ; gnc-get-current-root-account
 (use-modules (gnucash gnome-utils)) ; gnc-verify-dialog, gnc-info-dialog
 
+(define (propose-dir-file) (gnc-build-userdata-path "finquick-propose-dir"))
+
 (define (propose-start-dir)
-  (let ((dir (or (getenv "FINQUICK_PROPOSALS") (getenv "HOME"))))
+  "the folder of the last proposal picked, if it's still there; else
+$FINQUICK_PROPOSALS, else home"
+  (let* ((saved (false-if-exception
+                 (call-with-input-file (propose-dir-file) read-line)))
+         (dir (if (and (string? saved) (file-exists? saved)) saved
+                  (or (getenv "FINQUICK_PROPOSALS") (getenv "HOME")))))
     (if (string-suffix? "/" dir) dir (string-append dir "/"))))
+
+(define (propose-remember-dir! path)
+  (false-if-exception
+   (call-with-output-file (propose-dir-file)
+     (lambda (port) (display (dirname path) port) (newline port)))))
+
+;; zenity 4 can't attach to GnuCash's window (--attach does nothing), and
+;; the window manager's focus-stealing prevention opens it behind
+;; GnuCash. So start it, wait for its window, and raise it with xdotool,
+;; if there is one. zenity's output and exit code pass through.
+(define propose-raise-script
+  "zenity \"$@\" & z=$!
+command -v xdotool >/dev/null &&
+  timeout 5 xdotool search --sync --onlyvisible --pid \"$z\" windowactivate >/dev/null 2>&1
+wait \"$z\"")
 
 (define (propose-zenity . args)
   "zenity's first line of output and exit code; code 127 if there's no zenity"
   (catch 'system-error
     (lambda ()
-      (let* ((port (apply open-pipe* OPEN_READ "zenity" args))
+      (let* ((port (apply open-pipe* OPEN_READ "sh" "-c" propose-raise-script "propose-zenity" args))
              (line (read-line port))
              (code (status:exit-val (close-pipe port))))
         (values (if (eof-object? line) "" line) code)))
@@ -52,7 +74,9 @@
                         "--file-filter=All files | *"))
     (lambda (path code)
       (cond
-       ((and (eqv? code 0) (not (string-null? path))) path)
+       ((and (eqv? code 0) (not (string-null? path)))
+        (propose-remember-dir! path)
+        path)
        ((eqv? code 127)
         (gnc-error-dialog '() "Apply Proposed Changes needs zenity, to pick the file.")
         #f)
