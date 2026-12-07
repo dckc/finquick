@@ -34,6 +34,16 @@ extension under Reports; see `finquick-menu.scm`):
    azad's full item titles to the short form above. Memos edited by
    hand (more fields, or more typed after) are left alone.
 
+ - Apply Proposed Changes - read a proposal file that someone else
+   (an agent, a rules engine) wrote: changes to splits, by GUID, each
+   saying how the split looks now and what to set (account,
+   description, memo). Pick the file with `zenity`, which starts in
+   `$FINQUICK_PROPOSALS` if it's set; uncheck any change you don't
+   want; the rest are applied, if their splits still look as
+   expected. What was applied, declined, or skipped (and why) goes
+   in `NAME.outcome.scm` beside the proposal. The format is in
+   `propose-lib.scm`; it's read as data, never evaluated.
+
 For testing, including trying a menu item on a copy of the book, see
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -46,6 +56,7 @@ put something like this in `~/.config/gnucash/config-user.scm`:
 ```scm
 (load (gnc-build-userdata-path "clean-desc.scm"))
 (load (gnc-build-userdata-path "amazon-match.scm"))
+(load (gnc-build-userdata-path "propose.scm"))
 (load (gnc-build-userdata-path "sync-uncat.scm"))
 ```
 

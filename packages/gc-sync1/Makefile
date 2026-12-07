@@ -38,11 +38,12 @@ check: sync-uncat-lib.scm
 
 
 # the pure parts of the Reports > Finquick items; any guile 3 will do
-test: clean-desc-lib.scm clean-desc-test.scm amazon-match-lib.scm amazon-match-test.scm
+test: clean-desc-lib.scm clean-desc-test.scm amazon-match-lib.scm amazon-match-test.scm propose-lib.scm propose-test.scm
 	$(GUILE) --no-auto-compile clean-desc-test.scm
 	$(GUILE) --no-auto-compile amazon-match-test.scm
+	$(GUILE) --no-auto-compile propose-test.scm
 
 # symlink the menu handlers where config-user.scm loads them from
 install:
-	for f in finquick-menu.scm sync-uncat.scm sync-uncat-lib.scm clean-desc.scm clean-desc-lib.scm amazon-match.scm amazon-match-lib.scm; do \
+	for f in finquick-menu.scm sync-uncat.scm sync-uncat-lib.scm clean-desc.scm clean-desc-lib.scm amazon-match.scm amazon-match-lib.scm propose.scm propose-lib.scm; do \
 	  ln -sf $(CURDIR)/$$f $(USERDATA)$$f; done
