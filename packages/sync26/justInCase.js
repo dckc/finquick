@@ -22,15 +22,7 @@
 
 // import { getHeading, getRowRecord } from './sheetTools.js';
 
-/**
- * @template T
- * @param {T | null | undefined} x
- * @returns T
- */
-const NonNullish = x => {
-  if (!x) throw Error('null / undefined not expected');
-  return x;
-};
+// NonNullish: see syncSvc.js (Apps Script files share one global scope)
 
 /**
  * Add an emailAddress to the viewers of a folder.
