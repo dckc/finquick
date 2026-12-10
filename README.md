@@ -19,6 +19,8 @@ My ideal personal accounting system would
 | Quicken     | 1990    | 2010-06 | yes          | **NO**  | no  | no     | some           |
 | EXP BASIC09 | 1986-09 | 1987-03 | yes          | yes     | no  | no     | no             |
 
+Apps Script for the Sheetsync (finSync) sheet, including deploy and monitoring: [packages/sync26](packages/sync26/README.md).
+
 ### Journal: blog items, commits
 
 - 2023-08: f72e789 \* fix(amazonSync)!: use azad since Amazon ended history reports

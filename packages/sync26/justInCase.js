@@ -4,7 +4,7 @@
  *
  * Usage:
  *  - make a menu item for shareJustInCase.
- *  - for monitoring, see justInCaseHeartbeat.
+ *  - for monitoring, see justInCaseHeartbeat and README.md.
  *  - make a Triggers sheet with the following columns:
  *
  * @typedef {{
