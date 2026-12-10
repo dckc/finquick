@@ -4,6 +4,7 @@
  *
  * Usage:
  *  - make a menu item for shareJustInCase.
+ *  - for monitoring, see justInCaseHeartbeat.
  *  - make a Triggers sheet with the following columns:
  *
  * @typedef {{
@@ -99,7 +100,7 @@ function shareJustInCase(io = {}) {
     getFolderById = id => DriveApp.getFolderById(id),
   } = io;
 
-  deleteAllTriggers(); // XXX pass ScriptApp.getProjectTriggers
+  deleteSharingTriggers(); // XXX pass ScriptApp.getProjectTriggers
 
   const hd = getHeading(sheet);
   /** @param {string} colName */
@@ -207,11 +208,106 @@ function onSharingTrigger(io = {}) {
   }
 }
 
-function deleteAllTriggers() {
-  // Loop over all triggers.
-  const allTriggers = ScriptApp.getProjectTriggers();
-  for (const trigger of allTriggers) {
+/**
+ * Delete onSharingTrigger triggers, leaving others (e.g. the heartbeat).
+ */
+function deleteSharingTriggers() {
+  for (const trigger of ScriptApp.getProjectTriggers()) {
+    if (trigger.getHandlerFunction() !== 'onSharingTrigger') continue;
     console.log('deleting trigger', trigger.getUniqueId());
     ScriptApp.deleteTrigger(trigger);
   }
+}
+
+/**
+ * What's wrong with the switch, if anything. Messages name rows, not
+ * folders or people: they go to healthchecks.io.
+ *
+ * @param {Array<{ row: number } & Partial<FolderTriggerDetail>>} details
+ * @param {string[]} handlers handler functions of the project's triggers
+ * @param {Date} now
+ * @returns {string[]}
+ */
+const justInCaseProblems = (details, handlers, now) => {
+  /** @type {(x: unknown) => x is Date} */
+  const isDate = x => Object.prototype.toString.call(x) === '[object Date]';
+  const problems = [];
+  const live = details.filter(d => d.status);
+  for (const { row, deadline, triggeredAt } of live) {
+    if (!isDate(deadline)) {
+      problems.push(`row ${row}: deadline is not a date`);
+    } else if (now >= deadline && !triggeredAt) {
+      problems.push(`row ${row}: deadline passed, not shared`);
+    }
+  }
+  const pending = live.filter(
+    d => isDate(d.deadline) && now < d.deadline,
+  );
+  if (pending.length && !handlers.includes('onSharingTrigger')) {
+    problems.push(`${pending.length} pending row(s), no onSharingTrigger`);
+  }
+  return problems;
+};
+
+/**
+ * Report to healthchecks.io that the switch is armed, or what's wrong.
+ * If the project fails to load (as after the 2026-11-12 push), no ping
+ * arrives, and healthchecks.io alerts on that too.
+ *
+ * Setup: Script Property HC_PING_URL; run installHeartbeat() once.
+ *
+ * @param {object} io
+ * @param {string} [io.sheetName]
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} [io.doc]
+ * @param {() => Date} [io.clock]
+ * @param {() => string[]} [io.getHandlers]
+ * @param {string | null} [io.pingUrl]
+ * @param {(url: string, body?: string) => void} [io.ping]
+ */
+function justInCaseHeartbeat(io = {}) {
+  const {
+    sheetName = 'Triggers',
+    doc = SpreadsheetApp.getActive(),
+    clock = () => new Date(),
+    getHandlers = () =>
+      ScriptApp.getProjectTriggers().map(t => t.getHandlerFunction()),
+    pingUrl = PropertiesService.getScriptProperties().getProperty(
+      'HC_PING_URL',
+    ),
+    ping = (url, body) =>
+      void UrlFetchApp.fetch(url, { method: 'post', payload: body || '' }),
+  } = io;
+  const url = NonNullish(pingUrl, 'Script Property HC_PING_URL not set');
+
+  let problems;
+  try {
+    const sheet = NonNullish(doc.getSheetByName(sheetName));
+    const hd = getHeading(sheet);
+    const details = [];
+    for (let row = sheet.getLastRow(); row > 1; row -= 1) {
+      details.push({ row, ...getRowRecord(sheet, row, hd) });
+    }
+    problems = justInCaseProblems(details, getHandlers(), clock());
+  } catch (err) {
+    ping(`${url}/fail`, `heartbeat threw: ${err}`);
+    throw err;
+  }
+  if (problems.length) {
+    console.warn('justInCase problems', problems);
+    ping(`${url}/fail`, problems.join('\n'));
+    return;
+  }
+  ping(url);
+}
+
+/**
+ * Run once from the editor: a justInCaseHeartbeat trigger every 6 hours.
+ */
+function installHeartbeat() {
+  const handler = 'justInCaseHeartbeat';
+  const has = ScriptApp.getProjectTriggers().some(
+    t => t.getHandlerFunction() === handler,
+  );
+  if (has) return;
+  ScriptApp.newTrigger(handler).timeBased().everyHours(6).create();
 }
