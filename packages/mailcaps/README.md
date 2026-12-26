@@ -28,6 +28,27 @@ node scripts/mailcaps.js grep -i caps.tsv cardritual connolly      # PATTERN, th
 (head -1 caps.tsv; grep -i 'html 4' caps.tsv) > html4.caps.tsv     # a narrower list to hand on
 ```
 
+## A capability list as a filesystem, over 9P from workerd
+
+`worker/index.js` serves 9P2000.L over TCP from a Worker's `connect()` handler. The attach name is the capability of a sealed capability list, and the tree it shows is that list: `/YYYY/MM/<date>-<subject>-<id>.eml`, by the date the sender wrote, plus `/index.tsv` of the headers. Listing and `stat` fetch nothing; a file is fetched and decrypted when read. Locally, `wrangler dev` listens for 9P on port 15640, and its local R2 bucket takes uploads over S3:
+
+```sh
+npx wrangler dev &
+export S3_ENDPOINT=http://127.0.0.1:18787/cdn-cgi/local/r2/s3 S3_BUCKET=mailcaps S3_REGION=auto
+export AWS_ACCESS_KEY_ID=local-dev AWS_SECRET_ACCESS_KEY=local-dev-secret
+node scripts/seal.js index.tsv ROOT convergence.secret caps.tsv
+node scripts/seal-list.js caps.tsv convergence.secret > list.cap; chmod 600 list.cap
+node scripts/9p.js 127.0.0.1:15640 list.cap ls /2006/11       # a userspace client; no mount
+```
+
+With the kernel's 9P client instead (the attach name then shows in `/proc/mounts`, readable by every local user):
+
+```sh
+sudo mount -t 9p -o ro,trans=tcp,port=15640,version=9p2000.L,aname=$(cat list.cap) 127.0.0.1 /mnt/mail
+```
+
+The worker holds the bucket and decrypts what it serves, so it sees the messages it is asked for; run it where you would keep them.
+
 ## How a message is sealed
 
 As in Tahoe-LAFS's CHK:
