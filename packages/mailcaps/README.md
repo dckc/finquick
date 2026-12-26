@@ -1,10 +1,10 @@
 # mailcaps: a mail archive as a filesystem you hold by capability
 
-A mail archive, sealed with [trover](../trover/README.md), served read-only over 9P from a Worker: the attach name is the capability of a list of messages, and the tree is `/YYYY/MM/<date>-<subject>-<id>.eml`, filed by the date the sender wrote, plus `/index.tsv` of Message-ID, Date, From and Subject. Plans: [finquick#86](https://github.com/dckc/finquick/issues/86).
+A mail archive, sealed with [trover](../trover/README.md), served read-only over [9P](https://en.wikipedia.org/wiki/9P_(protocol)) ([9P2000.L](https://github.com/chaos/diod/blob/master/protocol.md)) from a [Worker](https://developers.cloudflare.com/workers/)'s [`connect()` handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/connect/): the attach name is the capability of a list of messages, and the tree is `/YYYY/MM/<date>-<subject>-<id>.eml`, filed by the date the sender wrote, plus `/index.tsv` of Message-ID, Date, From and Subject. Plans: [finquick#86](https://github.com/dckc/finquick/issues/86).
 
 ## Getting started
 
-`wrangler dev` listens for 9P on port 15640, and serves its local R2 bucket over S3 so trover's scripts can fill it. With an archive index (`message_id`, `date`, `from`, `subject`, then `path`, `offset`, `length`) and the files it points to under `ROOT`:
+`wrangler dev` listens for 9P on port 15640, and serves its local [R2](https://developers.cloudflare.com/r2/) bucket over [S3](https://developers.cloudflare.com/r2/local-development/#serve-buckets-over-the-s3-api) so trover's scripts can fill it. With an archive index (`message_id`, `date`, `from`, `subject`, then `path`, `offset`, `length`) and the files it points to under `ROOT`:
 
 ```sh
 npm install
@@ -25,4 +25,4 @@ sudo mount -t 9p -o ro,trans=tcp,port=15640,version=9p2000.L,aname=$(cat list.ca
 
 `./scripts/mailcaps.js` is trover's `ls`/`cat`/`grep`, where `cat` takes a Message-ID with or without its `<>`.
 
-The Worker decrypts what it serves, so it sees the messages it is asked for; run it where you'd keep them. It uses only R2 and `connect()`, which self-hosted workerd runs too.
+The Worker decrypts what it serves, so it sees the messages it is asked for; run it where you'd keep them. It uses only R2 and `connect()`, which self-hosted [workerd](https://github.com/cloudflare/workerd) runs too.

@@ -1,6 +1,6 @@
 # trover: durable objects you hold by capability
 
-Each object (a mail message, a photo, a statement) becomes one encrypted object in any S3-compatible bucket: R2, Garage, AWS. The key that decrypts it is its capability: whoever holds `tv1.…` can read that object and no other, and the bucket's host sees only ciphertext under names that reveal nothing. A capability list, a TSV of labels and capabilities, is a grant of everything on it, and can itself be sealed, served as a read-only filesystem over 9P, or narrowed by handing on fewer lines. Plans: [finquick#86](https://github.com/dckc/finquick/issues/86).
+Each object (a mail message, a photo, a statement) becomes one encrypted object in any [S3](https://docs.aws.amazon.com/AmazonS3/latest/API/Welcome.html)-compatible bucket: [R2](https://developers.cloudflare.com/r2/), [Garage](https://garagehq.deuxfleurs.fr/), AWS. The key that decrypts it is its [capability](https://en.wikipedia.org/wiki/Capability-based_security): whoever holds `tv1.…` can read that object and no other, and the bucket's host sees only ciphertext under names that reveal nothing. A capability list, a TSV of labels and capabilities, is a grant of everything on it, and can itself be sealed, served as a read-only filesystem over [9P](https://en.wikipedia.org/wiki/9P_(protocol)), or narrowed by handing on fewer lines. Plans: [finquick#86](https://github.com/dckc/finquick/issues/86).
 
 ## Getting started
 
@@ -27,7 +27,7 @@ export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=…
 
 ## A capability list as a filesystem, over 9P
 
-`serveLists` in `src/serve.js` speaks 9P2000.L on a socket, such as a Worker's `connect()` handler. The attach name is the capability of a sealed list, so one attach is one grant. The tree is that list, placed by a function of each row, plus `/index.tsv` of the labels. Listing and `stat` fetch nothing; a file is fetched and decrypted when read. [mailcaps](../mailcaps/README.md) is one such server.
+`serveLists` in `src/serve.js` speaks [9P2000.L](https://github.com/chaos/diod/blob/master/protocol.md), the Linux dialect of 9P, on a socket, such as a Worker's [`connect()` handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/connect/). The attach name is the capability of a sealed list, so one attach is one grant. The tree is that list, placed by a function of each row, plus `/index.tsv` of the labels. Listing and `stat` fetch nothing; a file is fetched and decrypted when read. [mailcaps](../mailcaps/README.md) is one such server.
 
 ```sh
 ./scripts/seal-list.js list.tsv convergence.secret > list.cap; chmod 600 list.cap
@@ -38,14 +38,14 @@ Whatever serves 9P decrypts what it serves, so run it where you'd keep the objec
 
 ## How an object is sealed
 
-As in Tahoe-LAFS's CHK:
+As in [Tahoe-LAFS](https://tahoe-lafs.org/)'s [CHK (content-hash key) encoding](https://tahoe-lafs.readthedocs.io/en/latest/specifications/file-encoding.html) of immutable files, with a [convergence secret](https://tahoe-lafs.readthedocs.io/en/latest/convergence-secret.html):
 
 - **read key** = HMAC-SHA-256(convergence secret, SHA-256(object)). The same object always seals the same way, so sealing is repeatable and an object filed twice is stored once. Without the secret, nobody can confirm a guess at an object's contents.
 - **object name** = `tv1/` + hex SHA-256(`trover-si-v1:` + read key).
 - **ciphertext** = AES-256-GCM under the read key, with the object name as associated data, so a ciphertext moved to another name is refused.
 - **capability** = `tv1.` + base64url(read key).
 
-`src/chk.js` uses only WebCrypto, so the same code opens a capability in Node, a browser or a Worker.
+`src/chk.js` uses only [WebCrypto](https://www.w3.org/TR/WebCryptoAPI/), so the same code opens a capability in Node, a browser or a Worker.
 
 ## Testing
 
