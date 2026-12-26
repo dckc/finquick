@@ -17,6 +17,17 @@ cut -f6 caps.tsv | sed -n 2p | node scripts/open.js -
 
 `caps.tsv` has a line per message: its index columns, with its capability in place of where it was. It grants read access to all of them, so it's written mode 0600.
 
+## ls, cat and grep over a capability list
+
+A capability list reaches the messages on it and no others, so a subset of its lines (under the same header) is a narrower grant:
+
+```sh
+node scripts/mailcaps.js ls caps.tsv christmas            # headers only; fetches nothing
+node scripts/mailcaps.js cat caps.tsv '<1164934539.3997.1616.camel@dirk>'
+node scripts/mailcaps.js grep -i caps.tsv cardritual connolly      # PATTERN, then header TERMs
+(head -1 caps.tsv; grep -i 'html 4' caps.tsv) > html4.caps.tsv     # a narrower list to hand on
+```
+
 ## How a message is sealed
 
 As in Tahoe-LAFS's CHK:
