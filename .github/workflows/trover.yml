@@ -45,7 +45,8 @@ jobs:
       - name: a local Garage, a bucket and a key
         working-directory: packages/trover
         run: |
-          echo "GARAGE=$(nix build --no-link --print-out-paths nixpkgs#garage)/bin/garage" >> "$GITHUB_ENV"
+          g=$(nix build --no-link --print-out-paths nixpkgs#garage_2)
+          echo "GARAGE=$g/bin/garage" >> "$GITHUB_ENV"
       - working-directory: packages/trover
         run: |
           make .garage/garage.toml
