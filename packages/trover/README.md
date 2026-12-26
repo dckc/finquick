@@ -63,7 +63,7 @@ As in [Tahoe-LAFS](https://tahoe-lafs.org/)'s [CHK (content-hash key) encoding](
 
 ## Testing
 
-`npm test` runs the unit tests. To include the test against a real S3 service, run a local [Garage](https://garagehq.deuxfleurs.fr/) (from nixpkgs: `nix shell nixpkgs#garage`):
+`npm test` runs the unit tests. To include the test against a real S3 service, run a local [Garage](https://garagehq.deuxfleurs.fr/) (from nixpkgs: `nix shell nixpkgs#garage_2`; Garage 1 and 2 both work):
 
 ```sh
 make garage              # in one terminal: Garage in the foreground

@@ -1,5 +1,5 @@
 # A local Garage, for trying trover against a real S3 service.
-# Garage comes from nixpkgs: nix shell nixpkgs#garage, or set GARAGE=/path/to/garage.
+# Garage comes from nixpkgs: nix shell nixpkgs#garage_2, or set GARAGE=/path/to/garage.
 
 GARAGE ?= garage
 G = .garage
