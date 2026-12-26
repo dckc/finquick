@@ -1,6 +1,6 @@
 // @ts-check
 // End to end, on synthetic mail: seal it into wrangler dev's local R2 over S3, seal the list,
-// and read it back over 9P from the Worker. Runs when E2E=1 (npm run test:e2e); it starts
+// and read it back over 9P and HTTP from the Worker. Runs when E2E=1 (npm run test:e2e); it starts
 // wrangler dev, which listens for 9P on the port in wrangler.jsonc.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,6 +9,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { openCap } from 'trover/src/chk.js';
 
 const run = promisify(execFile);
 const here = path.dirname(new URL(import.meta.url).pathname);
@@ -107,4 +108,34 @@ test('synthetic mail, sealed and read back over 9P from the Worker', { skip }, a
   const bogus = path.join(dir, 'bogus.cap');
   await writeFile(bogus, `tv2.${'A'.repeat(86)}\n`);
   assert.notEqual((await trover('9p.js', [NINEP, bogus, 'ls', '/'])).code, 0, 'a made-up capability is refused');
+});
+
+test('the web page, and ciphertext by storage index, over HTTP from the Worker', { skip }, async () => {
+  const world = await worldP;
+  if (!world) throw Error('E2E=1 to run');
+  const { dir, trover } = world;
+  const mail = path.join(dir, 'mail');
+  const list = path.join(dir, 'web.list.tsv');
+  const secret = path.join(dir, 'convergence.secret');
+  assert.equal((await trover('seal.js', [path.join(mail, 'index.tsv'), mail, secret, list])).code, 0);
+  const cap = (await trover('seal-list.js', [list, secret])).stdout.toString().trim();
+
+  const base = `http://127.0.0.1:${HTTP_PORT}`;
+  const page = await fetch(`${base}/`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy') ?? '', /script-src 'self'/);
+  assert.match(await page.text(), /<script type="module" src="app.js">/);
+  assert.equal((await fetch(`${base}/app.js`)).status, 200, 'the page script is built');
+
+  // What the page does with the capability in its fragment, which the Worker never sees.
+  const getObject = async (/** @type {string} */ name) => {
+    const res = await fetch(`${base}/o/${name}`);
+    assert.equal(res.status, 200, name);
+    return new Uint8Array(await res.arrayBuffer());
+  };
+  const text = new TextDecoder().decode(await openCap(crypto.subtle, cap, getObject));
+  assert.equal(text, await readFile(list, 'utf8'));
+
+  assert.equal((await fetch(`${base}/o/tv2/${'0'.repeat(64)}`)).status, 404);
+  assert.equal((await fetch(`${base}/o/../wrangler.jsonc`)).status, 404);
 });

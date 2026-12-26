@@ -14,5 +14,8 @@
       }
     }
   ],
+  // The web page: built from web/ into public/, which also holds what's served as is.
+  "assets": { "directory": "./public" },
+  "build": { "command": "npm run build", "watch_dir": ["web", "src"] },
   "dev": { "port": 18787 }
 }

@@ -10,5 +10,5 @@
     "strict": true,
     "noEmit": true
   },
-  "include": ["src", "scripts", "test", "worker"]
+  "include": ["src", "scripts", "test", "worker", "web"]
 }

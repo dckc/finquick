@@ -3,18 +3,7 @@
  * @file Messages as mbox entries, for mail readers such as mutt.
  * @see {@link mboxEntry}
  */
-
-/**
- * Bytes as a string of one char per byte. (TextDecoder's 'latin1' is really windows-1252, which
- * maps 0x80–0x9f elsewhere, so it wouldn't round-trip.)
- *
- * @param {Uint8Array} bytes
- */
-const byteString = (bytes) => {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return s;
-};
+import { byteString } from './mime.js';
 
 /**
  * One message as an mbox entry: its own `From ` line if it has one (as a message cut from an

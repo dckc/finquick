@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>mailcaps</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <form id="search" role="search">
+    <input id="q" type="search" placeholder="Search mail: from:tim after:2006-11-20 body:&quot;html 4&quot;" autocomplete="off" aria-label="Search mail">
+    <button>Search</button>
+  </form>
+  <button id="help-toggle" type="button" aria-expanded="false" title="Search help">?</button>
+</header>
+
+<section id="help" hidden>
+  <h2>Searching</h2>
+  <p>Every term must hold; there's no OR. Matching ignores case and finds text anywhere in a label: <code>conn</code> matches Connolly.</p>
+  <table>
+    <tr><td><code>html</code>, <code>"html 4.0"</code></td><td>in any label: from, subject, date, Message-ID</td></tr>
+    <tr><td><code>from:tim</code>, <code>subject:"re: html"</code></td><td>in that label; <code>id:</code> is the Message-ID</td></tr>
+    <tr><td><code>after:2006-11-20</code>, <code>before:2006-12-01</code></td><td>sent on or after, or before, that day, by the date as the sender wrote it</td></tr>
+    <tr><td><code>to:www-html</code>, <code>cc:timbl</code></td><td>in those headers</td></tr>
+    <tr><td><code>body:"style sheets"</code></td><td>in the text of the message</td></tr>
+    <tr><td><code>-word</code>, <code>-from:x</code>, <code>-body:x</code></td><td>excludes</td></tr>
+  </table>
+  <p>The list holds only from, subject, date and Message-ID, so those searches are instant. <code>to:</code>, <code>cc:</code> and <code>body:</code> fetch and decrypt each message the other terms leave, newest first; narrow by label or date first to make them quick.</p>
+</section>
+
+<form id="open" hidden>
+  <p>Paste the capability of a mail list (<code>tv2.…</code>):</p>
+  <input id="cap" type="password" autocomplete="off" aria-label="List capability">
+  <button>Open</button>
+</form>
+
+<p id="status" role="status"></p>
+
+<main id="list">
+  <table id="rows"><tbody></tbody></table>
+  <button id="more" type="button" hidden>More</button>
+</main>
+
+<article id="message" hidden>
+  <nav><button id="back" type="button">← Back</button> <button id="original" type="button">Show original</button></nav>
+  <h1 id="m-subject"></h1>
+  <dl id="m-headers"></dl>
+  <pre id="m-body"></pre>
+</article>
+</body>
+</html>

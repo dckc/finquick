@@ -1,0 +1,24 @@
+:root { color-scheme: light dark; --rule: color-mix(in srgb, currentColor 15%, transparent); --dim: color-mix(in srgb, currentColor 60%, transparent); }
+body { font: 15px/1.4 system-ui, sans-serif; margin: 0; }
+header { display: flex; gap: .5rem; padding: .6rem 1rem; border-bottom: 1px solid var(--rule); position: sticky; top: 0; background: Canvas; }
+#search { display: flex; flex: 1; gap: .5rem; }
+#q { flex: 1; font: inherit; padding: .45rem .8rem; border-radius: 1.2rem; border: 1px solid var(--rule); }
+button { font: inherit; cursor: pointer; }
+#status { color: var(--dim); margin: .4rem 1rem; min-height: 1.4em; }
+#status.error { color: #c33; }
+#help, #open { margin: .5rem 1rem; }
+#help td { padding: .15rem .8rem .15rem 0; vertical-align: top; }
+#rows { width: 100%; border-collapse: collapse; table-layout: fixed; }
+#rows tr { cursor: pointer; border-bottom: 1px solid var(--rule); }
+#rows tr:hover, #rows tr:focus { background: var(--rule); outline: none; }
+#rows td { padding: .35rem 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#rows td.from { width: 14rem; font-weight: 600; }
+#rows td.date { width: 6.5rem; text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+#more { margin: .8rem 1rem; }
+#message { padding: 0 1rem 2rem; }
+#message h1 { font-size: 1.3rem; font-weight: 500; }
+#m-headers { display: grid; grid-template-columns: max-content 1fr; gap: .1rem .8rem; color: var(--dim); }
+#m-headers dt { text-transform: capitalize; }
+#m-headers dd { margin: 0; overflow-wrap: anywhere; }
+#m-body { white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.45 ui-monospace, monospace; max-width: 52rem; }
+@media (max-width: 40rem) { #rows td.from { width: 7rem; } #rows td.date { width: 5.5rem; } }
