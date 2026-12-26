@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // @ts-check
-/** @file ls, cat and grep over a mail capability list; cat takes a Message-ID with or without its <>. */
+/** @file ls, cat, grep and mbox over a mail capability list; see mailUsage in src/cli.js. */
 import { readFile } from 'node:fs/promises';
-import { runListCommand } from 'trover/src/cli.js';
-import { messageIdMatches } from '../src/place.js';
+import { runMailCommand } from '../src/cli.js';
 
 // Output piped into head or less may close early; that ends the run, not an error.
 process.stdout.on('error', (err) => {
@@ -11,11 +10,13 @@ process.stdout.on('error', (err) => {
   throw err;
 });
 
-runListCommand(
-  process.argv.slice(2),
-  { read: readFile, env: process.env, fetch, subtle: crypto.subtle, write: (chunk) => process.stdout.write(chunk) },
-  { prog: 'mailcaps.js', keyMatches: messageIdMatches },
-).then(
+runMailCommand(process.argv.slice(2), {
+  read: readFile,
+  env: process.env,
+  fetch,
+  subtle: crypto.subtle,
+  write: (chunk) => process.stdout.write(chunk),
+}).then(
   (status) => {
     process.exitCode = status;
   },

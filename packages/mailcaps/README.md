@@ -23,7 +23,14 @@ Or mount it with the kernel's 9P client; the attach name then shows in `/proc/mo
 sudo mount -t 9p -o ro,trans=tcp,port=15640,version=9p2000.L,aname=$(cat list.cap) 127.0.0.1 /mnt/mail
 ```
 
-`./scripts/mailcaps.js` is trover's `ls`/`cat`/`grep`, where `cat` takes a Message-ID with or without its `<>`.
+`./scripts/mailcaps.js` is trover's `ls`/`cat`/`grep`, where `cat` takes a Message-ID with or without its `<>`, plus `mbox`, for reading with a mail reader:
+
+```sh
+./scripts/mailcaps.js mbox list.tsv connolly@w3.org > mine.mbox   # TERMs select, as for ls
+mutt -R -f mine.mbox
+```
+
+The mbox holds the messages in the clear, so keep it where you'd keep them.
 
 The Worker decrypts what it serves, so it sees the messages it is asked for; run it where you'd keep them. It uses only R2 and `connect()`, which self-hosted [workerd](https://github.com/cloudflare/workerd) runs too.
 
