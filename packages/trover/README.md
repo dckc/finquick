@@ -11,8 +11,8 @@ npm install
 head -c 32 /dev/urandom > convergence.secret; chmod 600 convergence.secret
 export S3_ENDPOINT=http://127.0.0.1:3900 S3_BUCKET=trove S3_REGION=garage
 export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=…
-node scripts/seal.js index.tsv ROOT convergence.secret list.tsv
-node scripts/trover.js ls list.tsv christmas            # labels only; fetches nothing
+./scripts/seal.js index.tsv ROOT convergence.secret list.tsv
+./scripts/trover.js ls list.tsv christmas            # labels only; fetches nothing
 ```
 
 `list.tsv` has the index's label columns, then each object's `length` and `cap`. It grants read access to all of them, so it's written mode 0600.
@@ -20,8 +20,8 @@ node scripts/trover.js ls list.tsv christmas            # labels only; fetches n
 ## ls, cat and grep over a capability list
 
 ```sh
-node scripts/trover.js cat list.tsv KEY                    # by the first column
-node scripts/trover.js grep -i list.tsv PATTERN TERM...    # TERMs narrow by label first
+./scripts/trover.js cat list.tsv KEY                    # by the first column
+./scripts/trover.js grep -i list.tsv PATTERN TERM...    # TERMs narrow by label first
 (head -1 list.tsv; grep -i 'html 4' list.tsv) > html4.list.tsv   # a narrower list to hand on
 ```
 
@@ -30,8 +30,8 @@ node scripts/trover.js grep -i list.tsv PATTERN TERM...    # TERMs narrow by lab
 `serveLists` in `src/serve.js` speaks 9P2000.L on a socket, such as a Worker's `connect()` handler. The attach name is the capability of a sealed list, so one attach is one grant. The tree is that list, placed by a function of each row, plus `/index.tsv` of the labels. Listing and `stat` fetch nothing; a file is fetched and decrypted when read. [mailcaps](../mailcaps/README.md) is one such server.
 
 ```sh
-node scripts/seal-list.js list.tsv convergence.secret > list.cap; chmod 600 list.cap
-node scripts/9p.js 127.0.0.1:15640 list.cap ls /         # a userspace client; no mount
+./scripts/seal-list.js list.tsv convergence.secret > list.cap; chmod 600 list.cap
+./scripts/9p.js 127.0.0.1:15640 list.cap ls /         # a userspace client; no mount
 ```
 
 Whatever serves 9P decrypts what it serves, so run it where you'd keep the objects.
