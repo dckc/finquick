@@ -17,6 +17,20 @@ export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=…
 
 `list.tsv` has the index's label columns, then each object's `length` and `cap`. It grants read access to all of them, so it's written mode 0600.
 
+## What to copy, and what to guard
+
+Three things matter, and they need opposite care:
+
+| | if lost | if leaked | so |
+|---|---|---|---|
+| **the bucket's objects** | lost, unless copied | nothing readable: ciphertext under meaningless names | copy freely: several buckets, an annex |
+| **capability lists** | the objects are noise | everything on them is readable | seal them into the trove too, down to one root list |
+| **the convergence secret** | nothing already sealed; new seals won't match old ones | someone with the bucket can confirm you hold a file they already have | keep it private; losing it is an inconvenience |
+
+So a trove comes down to one small secret: the capability of its root list, a list of the other lists, about 48 characters. Treat it like a master password: in a password manager, on paper somewhere safe, and, so that someone can carry on if you can't, split among people you trust with [Shamir's secret sharing](https://en.wikipedia.org/wiki/Shamir%27s_secret_sharing) (such as `ssss`), so that no one of them alone can read it.
+
+Lists are immutable like everything else here, so adding to a trove means sealing a new root list, whose capability is new too. Keep the latest; a root that stays put as lists are added is still to do ([finquick#86](https://github.com/dckc/finquick/issues/86)).
+
 ## ls, cat and grep over a capability list
 
 ```sh
