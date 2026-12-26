@@ -8,7 +8,7 @@ import { makeFramer, client, T } from '../src/ninep.js';
 const HELP = `usage: 9p.js HOST:PORT ANAME-FILE ls|cat|stat PATH
 
 Attach to the 9P2000.L server at HOST:PORT, with the attach name read from
-ANAME-FILE (for mailcaps, a list's capability: kept in a file so it stays out
+ANAME-FILE (for trover, a list's capability: kept in a file so it stays out
 of the process table), then:
 
 ls PATH     list the directory at PATH, one name per line (dirs end in /)
@@ -149,6 +149,12 @@ const main = async ({
     c.close();
   }
 };
+
+// Output piped into head or less may close early; that ends the run, not an error.
+process.stdout.on('error', (err) => {
+  if (/** @type {NodeJS.ErrnoException} */ (err).code === 'EPIPE') process.exit(0);
+  throw err;
+});
 
 main().catch((err) => {
   console.error(err.message);

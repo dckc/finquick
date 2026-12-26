@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeSealer, openCap, readKeyOf } from '../src/chk.js';
 import { makeMemoryBucket } from '../src/bucket.js';
-import { parseIndex, sealRows, INDEX_COLUMNS } from '../src/archive.js';
+import { parseIndex, parseList, sealRows } from '../src/list.js';
 
 const { subtle } = crypto;
 const enc = new TextEncoder();
@@ -46,31 +46,33 @@ test('a ciphertext moved to another name, or altered, is refused', async () => {
 });
 
 test('a capability of another kind, or a short key, is refused', () => {
-  assert.throws(() => readKeyOf('xx.AAAA'), /not a mailcaps capability/);
-  assert.throws(() => readKeyOf('mc1.AAAA'), /32-byte key/);
+  assert.throws(() => readKeyOf('xx.AAAA'), /not a trover capability/);
+  assert.throws(() => readKeyOf('tv1.AAAA'), /32-byte key/);
 });
 
-test('sealRows: a capability per index row; a message filed twice is stored once', async () => {
+test('sealRows: a capability per index row; an object filed twice is stored once', async () => {
   const one = 'From x\nSubject: one\n\n1\n';
   const two = 'From y\nSubject: two\n\n2\n';
   const file = enc.encode(one + two);
   const [n1, n2] = [String(one.length), String(two.length)];
   const index = [
-    INDEX_COLUMNS.join('\t'),
-    ['<1@x>', 'Mon, 1 Jan 2001', 'x', 'one', 'box', '0', n1].join('\t'),
-    ['<2@y>', 'Tue, 2 Jan 2001', 'y', 'two', 'box', n1, n2].join('\t'),
-    ['<1@x>', 'Mon, 1 Jan 2001', 'x', 'one', 'copy', '0', n1].join('\t'),
+    ['id', 'title', 'path', 'offset', 'length'].join('\t'),
+    ['<1@x>', 'one', 'box', '0', n1].join('\t'),
+    ['<2@y>', 'two', 'box', n1, n2].join('\t'),
+    ['<1@x>', 'one', 'copy', '0', n1].join('\t'),
   ].join('\n');
   const bucket = makeMemoryBucket();
-  const caps = await sealRows(parseIndex(index), {
+  const text = await sealRows(parseIndex(index), {
     readSlice: async (_path, offset, length) => file.slice(offset, offset + length),
     sealer: await makeSealer(subtle, secret),
     bucket,
   });
-  const lines = caps.trim().split('\n').slice(1).map((l) => l.split('\t'));
-  assert.equal(lines.length, 3);
+  const list = parseList(text);
+  assert.deepEqual(list.columns, ['id', 'title']);
+  assert.equal(list.rows.length, 3);
   assert.equal(bucket.names().length, 2);
-  assert.equal(lines[0][5], lines[2][5]);
-  const second = await openCap(subtle, lines[1][5], bucket.get);
+  assert.equal(list.rows[0].cap, list.rows[2].cap);
+  assert.deepEqual(list.rows[1].labels, { id: '<2@y>', title: 'two' });
+  const second = await openCap(subtle, list.rows[1].cap, bucket.get);
   assert.equal(new TextDecoder().decode(second), two);
 });

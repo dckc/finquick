@@ -8,7 +8,7 @@
     "lint:types": "tsc -p jsconfig.json"
   },
   "dependencies": {
-    "aws4fetch": "^1.0.20"
+    "trover": "file:../trover"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

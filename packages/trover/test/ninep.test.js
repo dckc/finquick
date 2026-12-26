@@ -2,23 +2,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeSession, makeFramer, serveStream, client, T, ERRNO } from '../src/ninep.js';
-import { makeTree, placeOf } from '../src/tree.js';
-import { parseCaps } from '../src/caps.js';
-import { CAPS_COLUMNS } from '../src/archive.js';
+import { makeTree, slug, placeByKey } from '../src/tree.js';
+import { parseList } from '../src/list.js';
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-const capsText = [
-  CAPS_COLUMNS.join('\t'),
-  ['<a@w3.org>', 'Thu, 30 Nov 2006 18:55:39 -0600', 'Dan', 'an annual Christmas letter', '11', 'mc1.AAAAAAAAone'].join('\t'),
-  ['<b@w3.org>', 'Tue, 1 Dec 1998 10:00:00 +0000', 'Tim', 'HTML 4.0', '5', 'mc1.BBBBBBBBtwo'].join('\t'),
-  ['<a@w3.org>', 'Thu, 30 Nov 2006 18:55:39 -0600', 'Dan', 'an annual Christmas letter', '11', 'mc1.AAAAAAAAone'].join('\t'),
-  ['<c@w3.org>', 'not a date', 'X', '', '3', 'mc1.CCCCCCCCtri'].join('\t'),
+// Photos, say: filed by year and month, named by title.
+const listText = [
+  ['title', 'year', 'month', 'length', 'cap'].join('\t'),
+  ['an annual Christmas letter', '2006', '11', '11', 'tv1.AAAAAAAAone'].join('\t'),
+  ['HTML 4.0', '1998', '12', '5', 'tv1.BBBBBBBBtwo'].join('\t'),
+  ['an annual Christmas letter', '2006', '11', '11', 'tv1.AAAAAAAAone'].join('\t'),
+  ['', '', '', '3', 'tv1.CCCCCCCCtri'].join('\t'),
 ].join('\n');
 
+/**
+ * @param {import('../src/list.js').CapRow} row
+ * @returns {import('../src/tree.js').Place}
+ */
+const byMonth = ({ labels }) =>
+  labels.year
+    ? { dir: [labels.year, labels.month], stem: `${labels.year}-${labels.month}-${slug(labels.title)}`, ext: '.jpg', mtime: Date.UTC(Number(labels.year), Number(labels.month) - 1) / 1000 }
+    : { dir: ['undated'], stem: slug(labels.title), ext: '.jpg', mtime: 0 };
+
 /** @type {Record<string, string>} */
-const bodies = { 'mc1.AAAAAAAAone': 'hello world', 'mc1.BBBBBBBBtwo': 'html4', 'mc1.CCCCCCCCtri': 'xyz' };
+const bodies = { 'tv1.AAAAAAAAone': 'hello world', 'tv1.BBBBBBBBtwo': 'html4', 'tv1.CCCCCCCCtri': 'xyz' };
 
 const setup = () => {
   /** @type {string[]} */
@@ -27,10 +36,10 @@ const setup = () => {
     log: () => {},
     attach: async (aname) => {
       if (aname !== 'the-list') throw Error('no such list');
-      return makeTree(parseCaps(capsText), async (cap) => {
+      return makeTree(parseList(listText), async (cap) => {
         opened.push(cap);
         return enc.encode(bodies[cap]);
-      });
+      }, byMonth);
     },
   });
   let tag = 0;
@@ -88,12 +97,9 @@ const readdir = async (rpc, fid) => {
   return names;
 };
 
-test('placeOf files a message by the date its sender wrote', () => {
-  const [row] = parseCaps(capsText);
-  assert.deepEqual(placeOf(row), { dir: ['2006', '11'], stem: '2006-11-30-an-annual-Christmas-letter', mtime: 1164934539 });
-  assert.deepEqual(placeOf({ ...row, date: 'Sun, 01 Oct 95 23:37:12 -0700' }).dir, ['1995', '10']);
-  assert.deepEqual(placeOf({ ...row, date: '28 Nov 06 10:00:00 +0000' }).dir, ['2006', '11']);
-  assert.deepEqual(placeOf(parseCaps(capsText)[3]).dir, ['undated']);
+test('placeByKey files every row under all/, by its key', () => {
+  const { columns, rows } = parseList(listText);
+  assert.deepEqual(placeByKey(rows[1], columns), { dir: ['all'], stem: 'HTML-4-0', ext: '', mtime: 0 });
 });
 
 test('mount, walk to a month, list it, and read a message', async () => {
@@ -110,7 +116,7 @@ test('mount, walk to a month, list it, and read a message', async () => {
   assert.equal((await rpc(T.Tlopen, (w) => w.u32(2).u32(0))).type, T.Rlopen);
   const names = await readdir(rpc, 2);
   assert.equal(names.length, 1, 'a message filed twice is one file');
-  assert.match(names[0], /^2006-11-30-an-annual-Christmas-letter-AAAAAAAA\.eml$/);
+  assert.equal(names[0], '2006-11-an-annual-Christmas-letter-AAAAAAAA.jpg');
   assert.deepEqual(opened, [], 'listing fetches nothing');
 
   assert.equal((await rpc(T.Twalk, (w) => w.u32(2).u32(3).u16(1).str(names[0]))).type, T.Rwalk);
@@ -129,7 +135,7 @@ test('mount, walk to a month, list it, and read a message', async () => {
   assert.equal(n, 5);
   const eof = await rpc(T.Tread, (w) => w.u32(3).u64(11).u32(100));
   assert.equal(eof.r.u32(), 0);
-  assert.deepEqual(opened, ['mc1.AAAAAAAAone']);
+  assert.deepEqual(opened, ['tv1.AAAAAAAAone']);
 });
 
 test('index.tsv lists headers and no capabilities', async () => {
@@ -141,9 +147,9 @@ test('index.tsv lists headers and no capabilities', async () => {
   assert.equal(read.type, T.Rread);
   const n = read.r.u32();
   const text = dec.decode(read.body.subarray(4, 4 + n));
-  assert.match(text, /^message_id\tdate\tfrom\tsubject\n/);
-  assert.match(text, /<b@w3.org>\tTue, 1 Dec 1998 10:00:00 \+0000\tTim\tHTML 4.0\n/);
-  assert.ok(!text.includes('mc1.'));
+  assert.match(text, /^title\tyear\tmonth\n/);
+  assert.match(text, /\nHTML 4.0\t1998\t12\n/);
+  assert.ok(!text.includes('tv1.'));
 });
 
 test('refusals: unknown names, writing, unknown fids, a wrong attach name', async () => {
@@ -163,7 +169,7 @@ test('refusals: unknown names, writing, unknown fids, a wrong attach name', asyn
 });
 
 test('serveStream: frames split across chunks, answered over a stream', async () => {
-  const session = makeSession({ log: () => {}, attach: async () => makeTree([], async () => new Uint8Array()) });
+  const session = makeSession({ log: () => {}, attach: async () => makeTree({ columns: ['k'], rows: [] }, async () => new Uint8Array(), placeByKey) });
   const version = client.makeWriter().u32(8192).str('9P2000.L').frame(T.Tversion, 0xffff);
   const attach = client.makeWriter().u32(1).u32(0xffffffff).str('u').str('').u32(0).frame(T.Tattach, 1);
   const bytes = new Uint8Array([...version, ...attach]);

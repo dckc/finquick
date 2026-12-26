@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // @ts-check
-/** @file Print the message a read capability designates. */
+/** @file Print the object a read capability designates. */
 import { openCap } from '../src/chk.js';
 import { makeS3Bucket, s3ConfigFrom, S3_ENV_HELP } from '../src/bucket.js';
 
 const HELP = `usage: open.js CAP
 
-Fetch the message that CAP (mc1.…) designates from the bucket, decrypt it, and
+Fetch the object that CAP (tv1.…) designates from the bucket, decrypt it, and
 write it to stdout. To keep CAP out of the process table, pass - and give it on
 stdin instead.
 

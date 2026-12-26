@@ -4,12 +4,12 @@
 import { readFile } from 'node:fs/promises';
 import { makeSealer } from '../src/chk.js';
 import { makeS3Bucket, s3ConfigFrom, S3_ENV_HELP } from '../src/bucket.js';
-import { parseCaps } from '../src/caps.js';
+import { parseList } from '../src/list.js';
 
-const HELP = `usage: seal-list.js CAPS.tsv SECRET > LIST.cap
+const HELP = `usage: seal-list.js LIST.tsv SECRET > LIST.cap
 
-Seal the capability list CAPS.tsv (as seal.js writes it, or a subset of it) into
-the bucket, and print its capability: one capability that reaches every message
+Seal the capability list LIST.tsv (as seal.js writes it, or a subset of it) into
+the bucket, and print its capability: one capability that reaches every object
 on the list, such as the attach name for the 9P server.
 
 ${S3_ENV_HELP}`;
@@ -31,10 +31,10 @@ const main = async ({
   subtle = crypto.subtle,
   write = (text) => process.stdout.write(text),
 } = {}) => {
-  const [capsFile, secretFile] = argv;
+  const [listFile, secretFile] = argv;
   if (!secretFile) throw Error(HELP);
-  const list = new Uint8Array(await read(capsFile));
-  parseCaps(new TextDecoder().decode(list)); // refuse anything that isn't a capability list
+  const list = new Uint8Array(await read(listFile));
+  parseList(new TextDecoder().decode(list)); // refuse anything that isn't a capability list
   const sealer = await makeSealer(subtle, new Uint8Array(await read(secretFile)));
   const bucket = makeS3Bucket(fetchBucket, s3ConfigFrom(env));
   const { cap, storageIndex, ciphertext } = await sealer.seal(list);

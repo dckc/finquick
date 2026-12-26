@@ -1,26 +1,26 @@
 #!/usr/bin/env node
 // @ts-check
-/** @file Seal the messages of a mail archive into an S3 bucket; write a capability per message. */
+/** @file Seal the objects an index locates into an S3 bucket; write a capability per object. */
 import { open, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { makeSealer } from '../src/chk.js';
 import { makeS3Bucket, s3ConfigFrom, S3_ENV_HELP } from '../src/bucket.js';
-import { parseIndex, sealRows } from '../src/archive.js';
+import { parseIndex, sealRows } from '../src/list.js';
 
-const HELP = `usage: seal.js INDEX.tsv ROOT SECRET CAPS.tsv
+const HELP = `usage: seal.js INDEX.tsv ROOT SECRET LIST.tsv
 
-Seal each message that INDEX.tsv lists (an index.tsv of the archive, or some of
-its lines under the same header), reading it from its file under ROOT, and put
-it in the bucket. SECRET is a file of at least 32 random bytes, the convergence
-secret; keep it, and the same message always seals the same way. CAPS.tsv gets
-a line per message: its index columns, with a read capability in place of its
-place in the archive. CAPS.tsv grants read access to every message in it, so it
-is written mode 0600.
+INDEX.tsv locates objects as byte ranges of files under ROOT: a header of label
+columns (the first is the key), then path, offset and length. Seal each object
+and put it in the bucket. SECRET is a file of at least 32 random bytes, the
+convergence secret; keep it, and the same object always seals the same way.
+LIST.tsv, the capability list, gets the same label columns, then length and a
+read capability. It grants read access to every object on it, so it is written
+mode 0600.
 
 ${S3_ENV_HELP}`;
 
 /**
- * Read byte ranges of files, given a way to open a file by its path in the archive.
+ * Read byte ranges of files, given a way to open a file by its path under ROOT.
  *
  * @param {(rel: string) => Promise<import('node:fs/promises').FileHandle>} openRel
  * @returns {(rel: string, offset: number, length: number) => Promise<Uint8Array<ArrayBuffer>>}
@@ -58,24 +58,25 @@ const main = async ({
   subtle = crypto.subtle,
   report = (text) => process.stderr.write(text),
 } = {}) => {
-  const [indexFile, root, secretFile, capsFile] = argv;
-  if (!capsFile) throw Error(HELP);
-  const rows = parseIndex(await read(indexFile, 'utf-8'));
+  const [indexFile, root, secretFile, listFile] = argv;
+  if (!listFile) throw Error(HELP);
+  const index = parseIndex(await read(indexFile, 'utf-8'));
+  const { rows } = index;
   const sealer = await makeSealer(subtle, new Uint8Array(await read(secretFile)));
   const bucket = makeS3Bucket(fetchBucket, s3ConfigFrom(env));
   const top = path.resolve(root);
   /** @param {string} rel */
   const openRel = (rel) => {
     const full = path.resolve(top, rel);
-    if (!full.startsWith(top + path.sep)) throw Error(`outside the archive: ${rel}`);
+    if (!full.startsWith(top + path.sep)) throw Error(`outside ROOT: ${rel}`);
     return openFile(full, 'r');
   };
   const progress = (/** @type {number} */ done) => {
     if (done % 500 === 0 || done === rows.length) report(`${done}/${rows.length}\r`);
   };
-  const caps = await sealRows(rows, { readSlice: makeSliceReader(openRel), sealer, bucket, progress });
-  await write(capsFile, caps, { mode: 0o600 });
-  report(`\nsealed ${rows.length} messages; capabilities in ${capsFile}\n`);
+  const list = await sealRows(index, { readSlice: makeSliceReader(openRel), sealer, bucket, progress });
+  await write(listFile, list, { mode: 0o600 });
+  report(`\nsealed ${rows.length} objects; capabilities in ${listFile}\n`);
 };
 
 main().catch((err) => {
