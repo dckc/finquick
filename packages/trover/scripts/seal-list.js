@@ -6,7 +6,7 @@ import { makeSealer } from '../src/chk.js';
 import { makeS3Bucket, s3ConfigFrom, S3_ENV_HELP } from '../src/bucket.js';
 import { parseList } from '../src/list.js';
 
-const HELP = `usage: seal-list.js LIST.tsv SECRET > LIST.cap
+const HELP = `usage: seal-list.js LIST.tsv SECRET-FILE > LIST.cap
 
 Seal the capability list LIST.tsv (as seal.js writes it, or a subset of it) into
 the bucket, and print its capability: one capability that reaches every object

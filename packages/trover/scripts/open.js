@@ -4,11 +4,11 @@
 import { openCap } from '../src/chk.js';
 import { makeS3Bucket, s3ConfigFrom, S3_ENV_HELP } from '../src/bucket.js';
 
-const HELP = `usage: open.js CAP
+const HELP = `usage: open.js < CAP-FILE
 
-Fetch the object that CAP (tv1.…) designates from the bucket, decrypt it, and
-write it to stdout. To keep CAP out of the process table, pass - and give it on
-stdin instead.
+Fetch the object that the capability on stdin (tv1.…) designates from the
+bucket, decrypt it, and write it to stdout. The capability is read from stdin,
+never from the command line, where ps would show it.
 
 ${S3_ENV_HELP} Reading needs only read access.`;
 
@@ -29,14 +29,12 @@ const main = async ({
   subtle = crypto.subtle,
   write = (chunk) => process.stdout.write(chunk),
 } = {}) => {
-  let [cap] = argv;
+  if (argv.length > 0) throw Error(HELP);
+  /** @type {Uint8Array[]} */
+  const chunks = [];
+  for await (const chunk of stdin) chunks.push(chunk);
+  const cap = Buffer.concat(chunks).toString('utf-8').trim();
   if (!cap) throw Error(HELP);
-  if (cap === '-') {
-    /** @type {Uint8Array[]} */
-    const chunks = [];
-    for await (const chunk of stdin) chunks.push(chunk);
-    cap = Buffer.concat(chunks).toString('utf-8').trim();
-  }
   const bucket = makeS3Bucket(fetchBucket, s3ConfigFrom(env));
   write(await openCap(subtle, cap, bucket.get));
 };
