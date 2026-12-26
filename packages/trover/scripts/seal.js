@@ -12,7 +12,9 @@ const HELP = `usage: seal.js INDEX.tsv ROOT SECRET-FILE LIST.tsv
 INDEX.tsv locates objects as byte ranges of files under ROOT: a header of label
 columns (the first is the key), then path, offset and length. Seal each object
 and put it in the bucket. SECRET-FILE holds at least 32 random bytes, the
-convergence secret; keep it, and the same object always seals the same way.
+convergence secret: under the same secret, the same object always seals the
+same way. Capabilities already made don't need it; losing it only means new
+seals won't match old ones.
 LIST.tsv, the capability list, gets the same label columns, then length and a
 read capability. It grants read access to every object on it, so it is written
 mode 0600.
