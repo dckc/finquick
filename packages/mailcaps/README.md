@@ -36,11 +36,9 @@ Over 9P, the Worker decrypts what it serves, so it sees the messages it is asked
 
 ## Read it in a browser, decrypted there
 
-With `wrangler dev` running, open the page with the list's capability as the URL's [fragment](https://www.rfc-editor.org/rfc/rfc3986#section-3.5), which browsers don't send:
+With `wrangler dev` running, open <http://127.0.0.1:18787/> and paste the list's capability (`cat list.cap`) into the form, as a password: your browser's password manager can then keep it, encrypted, and fill it in next time. While the tab is open the page keeps it in [session storage](https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage), so a reload doesn't ask again; **Close** forgets it there. In Chromium, the page stores and gets it back with the [Credential Management API](https://w3c.github.io/webappsec-credential-management/), offering to save it, and the browser's account chooser picks among several lists.
 
-```sh
-xdg-open "http://127.0.0.1:18787/#$(cat list.cap)"
-```
+A link with the capability as its [fragment](https://www.rfc-editor.org/rfc/rfc3986#section-3.5), `http://127.0.0.1:18787/#tv2.…`, opens the list too; browsers don't send a fragment, and the page takes it out of the URL bar at once. But the browser's history has already recorded the URL (Chromium's does, fragment and all) and may suggest it as you type, so a link is for handing a list on, not for opening it every day.
 
 It lists the mail newest first, as it arrived (the list's order, last first), with a search bar on top; a message opens as its headers and text, HTML mail as its text. The Worker serves only the page and ciphertext (`GET /o/<storage index>`); the page opens the list and each message with [WebCrypto](https://www.w3.org/TR/WebCryptoAPI/). A [Content-Security-Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP) lets the page load only its own script and fetch only from its own origin, and HTML mail is parsed for its text, never rendered, so nothing in a message runs or loads.
 

@@ -3,10 +3,14 @@ body { font: 15px/1.4 system-ui, sans-serif; margin: 0; }
 header { display: flex; gap: .5rem; padding: .6rem 1rem; border-bottom: 1px solid var(--rule); position: sticky; top: 0; background: Canvas; }
 #search { display: flex; flex: 1; gap: .5rem; }
 #q { flex: 1; font: inherit; padding: .45rem .8rem; border-radius: 1.2rem; border: 1px solid var(--rule); }
-button { font: inherit; cursor: pointer; }
+[hidden] { display: none !important; }
+button, input { font: inherit; }
+button { cursor: pointer; }
 #status { color: var(--dim); margin: .4rem 1rem; min-height: 1.4em; }
 #status.error { color: #c33; }
-#help, #open { margin: .5rem 1rem; }
+#help, #open, #save { margin: .5rem 1rem; }
+#open label { display: block; margin: .4rem 0; }
+#save { padding: .5rem .8rem; border: 1px solid var(--rule); border-radius: .4rem; }
 #help td { padding: .15rem .8rem .15rem 0; vertical-align: top; }
 #rows { width: 100%; border-collapse: collapse; table-layout: fixed; }
 #rows tr { cursor: pointer; border-bottom: 1px solid var(--rule); }

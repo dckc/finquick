@@ -6,6 +6,7 @@
 import { openCap } from 'trover/src/chk.js';
 import { parseList, mapLimit } from 'trover/src/list.js';
 import { decodeWords, readMessage } from '../src/mime.js';
+import { makeKeyring } from './keyring.js';
 import { parseQuery, labelsMatch, needsFetch, messageMatches, sentDay } from '../src/search.js';
 
 /** How many rows to show at a time. */
@@ -45,18 +46,24 @@ const byId = (document, id, kind) => {
  * @param {Document} powers.document
  * @param {Location} powers.location
  * @param {Window} powers.window
+ * @param {ReturnType<typeof makeKeyring>} powers.keyring
  * @param {typeof fetch} powers.fetch
  * @param {SubtleCrypto} powers.subtle
  * @param {(msg: unknown) => void} powers.log
  */
-const main = async ({ document, location, window, fetch, subtle, log }) => {
+const main = async ({ document, location, window, keyring, fetch, subtle, log }) => {
   const el = {
     search: byId(document, 'search', HTMLFormElement),
     q: byId(document, 'q', HTMLInputElement),
     helpToggle: byId(document, 'help-toggle', HTMLButtonElement),
     help: byId(document, 'help', HTMLElement),
     open: byId(document, 'open', HTMLFormElement),
+    openName: byId(document, 'open-name', HTMLInputElement),
     cap: byId(document, 'cap', HTMLInputElement),
+    save: byId(document, 'save', HTMLFormElement),
+    saveName: byId(document, 'save-name', HTMLInputElement),
+    saveNo: byId(document, 'save-no', HTMLButtonElement),
+    close: byId(document, 'close', HTMLButtonElement),
     status: byId(document, 'status', HTMLElement),
     list: byId(document, 'list', HTMLElement),
     rows: byId(document, 'rows', HTMLTableElement),
@@ -80,18 +87,42 @@ const main = async ({ document, location, window, fetch, subtle, log }) => {
     el.helpToggle.setAttribute('aria-expanded', String(!el.help.hidden));
   });
 
-  const cap = decodeURIComponent(location.hash.slice(1));
-  if (!cap.startsWith('tv2.')) {
+  const taken = await keyring.take();
+  if (!taken) {
     el.open.hidden = false;
     el.search.hidden = true;
     el.open.addEventListener('submit', (e) => {
       e.preventDefault();
-      location.hash = el.cap.value.trim();
-      location.reload();
+      keyring.keep(el.cap.value.trim());
+      // Where the browser can't be asked to store it, submitting the form lets its password
+      // manager offer to.
+      keyring.remember(el.openName.value.trim(), el.cap.value.trim())
+        .catch(log)
+        .finally(() => location.reload());
     });
     return;
   }
+  const { cap, fresh } = taken;
+  // A capability arriving in the URL later (a link followed in this tab) opens that list.
   window.addEventListener('hashchange', () => location.reload());
+  el.close.hidden = false;
+  el.close.addEventListener('click', () => {
+    keyring.forget().catch(log).finally(() => location.reload());
+  });
+  if (fresh && keyring.canRemember) {
+    el.save.hidden = false;
+    el.save.addEventListener('submit', (e) => {
+      e.preventDefault();
+      el.save.hidden = true;
+      keyring.remember(el.saveName.value.trim(), cap).catch((err) => {
+        log(err);
+        status(`Couldn't save it: ${err.message ?? err}`, true);
+      });
+    });
+    el.saveNo.addEventListener('click', () => {
+      el.save.hidden = true;
+    });
+  }
 
   /** @param {string} name */
   const getObject = async (name) => {
@@ -254,6 +285,16 @@ main({
   document,
   location,
   window,
+  keyring: makeKeyring({
+    location,
+    history,
+    session: sessionStorage,
+    credentials: navigator.credentials,
+    // TypeScript's DOM types leave PasswordCredential out; it's Chromium's alone.
+    PasswordCredential: /** @type {{ PasswordCredential?: import('./keyring.js').PasswordCredentialCtor }} */ (
+      /** @type {unknown} */ (window)
+    ).PasswordCredential,
+  }),
   fetch: (...args) => fetch(...args),
   subtle: crypto.subtle,
   log: (msg) => console.error(msg),

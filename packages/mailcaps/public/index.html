@@ -15,6 +15,7 @@
     <button>Search</button>
   </form>
   <button id="help-toggle" type="button" aria-expanded="false" title="Search help">?</button>
+  <button id="close" type="button" title="Close this list in this tab" hidden>Close</button>
 </header>
 
 <section id="help" hidden>
@@ -32,9 +33,16 @@
 </section>
 
 <form id="open" hidden>
-  <p>Paste the capability of a mail list (<code>tv2.…</code>):</p>
-  <input id="cap" type="password" autocomplete="off" aria-label="List capability">
+  <p>Open a mail list by its capability (<code>tv2.…</code>). Your browser's password manager can keep it for you.</p>
+  <label>Name <input id="open-name" name="username" autocomplete="username" value="mail" required></label>
+  <label>Capability <input id="cap" name="password" type="password" autocomplete="current-password" pattern="tv2\..+" title="a capability starts tv2." required></label>
   <button>Open</button>
+</form>
+
+<form id="save" hidden>
+  Keep this list in your browser's password manager, as
+  <input id="save-name" autocomplete="username" value="mail" aria-label="Name" required>
+  <button>Save</button> <button id="save-no" type="button">Not now</button>
 </form>
 
 <p id="status" role="status"></p>
