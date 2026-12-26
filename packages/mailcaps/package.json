@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/*.test.js",
-    "lint:types": "tsc -p jsconfig.json"
+    "test": "node --test test/place.test.js",
+    "lint:types": "tsc -p jsconfig.json",
+    "test:e2e": "E2E=1 node --test test/e2e.test.js"
   },
   "dependencies": {
     "trover": "file:../trover"

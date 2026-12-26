@@ -26,3 +26,9 @@ sudo mount -t 9p -o ro,trans=tcp,port=15640,version=9p2000.L,aname=$(cat list.ca
 `./scripts/mailcaps.js` is trover's `ls`/`cat`/`grep`, where `cat` takes a Message-ID with or without its `<>`.
 
 The Worker decrypts what it serves, so it sees the messages it is asked for; run it where you'd keep them. It uses only R2 and `connect()`, which self-hosted [workerd](https://github.com/cloudflare/workerd) runs too.
+
+## Testing
+
+- `npm test`: the unit tests.
+- `npm run test:e2e`: synthetic mail (`scripts/synth-mail.js`), sealed into `wrangler dev`'s local R2 and read back over 9P from the Worker.
+- `make trial`: the same mail sealed into the bucket that `ENV` names (by default trover's local Garage), then every capability verified. For a month of a real archive, `make extract SQFS=… MONTH=YYYY-MM` reads it from a squashfs with `unsquashfs`, without mounting it, and says what to pass to `make trial`. What it extracts stays under `.work/`, mode 0700.
