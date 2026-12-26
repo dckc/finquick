@@ -63,4 +63,12 @@ As in [Tahoe-LAFS](https://tahoe-lafs.org/)'s [CHK (content-hash key) encoding](
 
 ## Testing
 
-`npm test` runs the unit tests. To include the test against a real S3 service, set the `S3_*` and `AWS_*` variables above, for example for a local [Garage](https://garagehq.deuxfleurs.fr/).
+`npm test` runs the unit tests. To include the test against a real S3 service, run a local [Garage](https://garagehq.deuxfleurs.fr/) (from nixpkgs: `nix shell nixpkgs#garage`):
+
+```sh
+make garage              # in one terminal: Garage in the foreground
+make .garage/env.sh      # in another: a bucket and a key, for . .garage/env.sh
+make test
+```
+
+`./scripts/verify.js INDEX ROOT LIST` checks that every capability on a list reads back exactly the bytes it was sealed from.
