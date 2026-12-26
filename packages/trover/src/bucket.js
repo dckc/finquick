@@ -42,6 +42,9 @@ export const s3ConfigFrom = (env) => {
 /**
  * A bucket on any S3-compatible service (R2, Garage, AWS), addressed path-style.
  *
+ * @see https://docs.aws.amazon.com/AmazonS3/latest/userguide/VirtualHosting.html#path-style-access path-style URLs
+ * @see https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-authenticating-requests.html request signing (SigV4)
+ *
  * @param {typeof fetch} fetch
  * @param {S3Config} opts
  * @returns {Bucket}

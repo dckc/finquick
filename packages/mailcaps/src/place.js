@@ -11,6 +11,8 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
  *
  * @param {import('trover/src/list.js').CapRow} row with `date` and `subject` labels
  * @returns {import('trover/src/tree.js').Place}
+ * @see https://www.rfc-editor.org/rfc/rfc5322#section-3.3 the Date header's syntax
+ * @see https://www.rfc-editor.org/rfc/rfc5322#section-4.3 two-digit years, in older mail
  */
 export const placeMessage = ({ labels }) => {
   const subject = slug(labels.subject || '');
@@ -18,8 +20,8 @@ export const placeMessage = ({ labels }) => {
   const month = m ? MONTHS.indexOf(m[2].toLowerCase()) + 1 : 0;
   if (!m || month === 0) return { dir: ['undated'], stem: subject, ext: '.eml', mtime: 0 };
   const y = Number(m[3]);
-  // Two-digit years: 70–99 are 19xx, the rest 20xx, as RFC 2822 §4.3 reads them.
-  const year = String(y >= 100 ? y : y >= 70 ? 1900 + y : 2000 + y);
+  // Two-digit years: 50–99 are 19xx, the rest 20xx, as RFC 5322 §4.3 reads them.
+  const year = String(y >= 100 ? y : y >= 50 ? 1900 + y : 2000 + y);
   const mm = String(month).padStart(2, '0');
   const dd = m[1].padStart(2, '0');
   const ms = Date.parse(labels.date.replace(/\s*\([^)]*\)\s*$/, ''));

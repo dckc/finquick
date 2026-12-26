@@ -10,8 +10,11 @@ import { placeMessage } from '../src/place.js';
 
 export default {
   /**
+   * A TCP connection: 9P2000.L, served from the bucket.
+   *
    * @param {SocketLike} socket
    * @param {{ BUCKET: R2BucketLike }} env
+   * @see https://developers.cloudflare.com/workers/runtime-apis/handlers/connect/ the connect() handler
    */
   async connect(socket, env) {
     /** @param {string} name */

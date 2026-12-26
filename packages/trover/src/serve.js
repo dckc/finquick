@@ -6,6 +6,10 @@ import { makeTree } from './tree.js';
 import { makeSession, serveStream } from './ninep.js';
 
 /**
+ * Serve 9P2000.L on a socket. A client attaches with a sealed capability list's capability as the
+ * attach name, and sees that list as a read-only tree.
+ *
+ * @see https://github.com/chaos/diod/blob/master/protocol.md 9P2000.L
  * @param {{ readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array> }} socket
  * @param {object} io
  * @param {(name: string) => Promise<Uint8Array<ArrayBuffer>>} io.getObject from the bucket

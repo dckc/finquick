@@ -15,6 +15,8 @@ test('a message is filed by the date its sender wrote, not UTC', () => {
 test('two-digit years, and dates that do not parse', () => {
   assert.deepEqual(placeMessage(row({ date: 'Sun, 01 Oct 95 23:37:12 -0700', subject: 'x' })).dir, ['1995', '10']);
   assert.deepEqual(placeMessage(row({ date: '28 Nov 06 10:00:00 +0000', subject: 'x' })).dir, ['2006', '11']);
+  assert.deepEqual(placeMessage(row({ date: '1 Jan 50 00:00:00 +0000', subject: 'x' })).dir, ['1950', '01']);
+  assert.deepEqual(placeMessage(row({ date: '1 Jan 49 00:00:00 +0000', subject: 'x' })).dir, ['2049', '01']);
   assert.deepEqual(placeMessage(row({ date: 'not a date', subject: '' })), { dir: ['undated'], stem: 'untitled', ext: '.eml', mtime: 0 });
 });
 

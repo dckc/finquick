@@ -2,7 +2,7 @@
 /**
  * @file A read-only 9P2000.L server over a tree of directories and files, independent of
  * transport: frames in, frames out.
- * @see https://github.com/chaos/diod/blob/master/protocol.md the 9P2000.L messages
+ * @see {@link makeSession}
  */
 
 const { freeze } = Object;
@@ -164,6 +164,8 @@ export const makeFramer = () => {
  *   rejection refuses the attach
  * @param {(...args: unknown[]) => void} opts.log where failures other than refusals are reported
  * @param {number} [opts.maxMsize]
+ * @see https://github.com/chaos/diod/blob/master/protocol.md 9P2000.L: its messages, as Linux v9fs speaks them
+ * @see http://man.cat-v.org/plan_9/5/intro 9P2000, which 9P2000.L extends: version, attach, walk, read, clunk
  */
 export const makeSession = ({ attach, log, maxMsize = 256 * 1024 }) => {
   let msize = maxMsize;
