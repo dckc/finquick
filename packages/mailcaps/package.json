@@ -1,0 +1,21 @@
+{
+  "name": "mailcaps",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/place.test.js test/mbox.test.js test/mime.test.js test/search.test.js",
+    "lint:types": "tsc -p jsconfig.json",
+    "test:e2e": "E2E=1 node --test test/e2e.test.js",
+    "build": "esbuild web/app.js --bundle --format=esm --target=es2022 --outfile=public/app.js"
+  },
+  "dependencies": {
+    "trover": "file:../trover"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "~5.9.0",
+    "wrangler": "^4.177.0"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "mailcaps-9p",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-20",
+  // 9P over TCP. Locally: mount -t 9p -o trans=tcp,port=15640,version=9p2000.L,aname=CAP 127.0.0.1 DIR
+  "connect": [{ "protocol": "tcp", "port": 15640 }],
+  "r2_buckets": [
+    {
+      "binding": "BUCKET",
+      "bucket_name": "mailcaps",
+      // Serve the local bucket over S3 too, so seal.js can fill it. These grant nothing outside wrangler dev.
+      "local_dev": {
+        "experimental_s3_credentials": { "accessKeyId": "local-dev", "secretAccessKey": "local-dev-secret" }
+      }
+    }
+  ],
+  // The web page: built from web/ into public/, which also holds what's served as is.
+  "assets": { "directory": "./public" },
+  "build": { "command": "npm run build", "watch_dir": ["web", "src"] },
+  "dev": { "port": 18787 }
+}

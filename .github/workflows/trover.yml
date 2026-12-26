@@ -1,0 +1,60 @@
+name: trover and mailcaps
+
+on:
+  push:
+    paths: ['packages/trover/**', 'packages/mailcaps/**', '.github/workflows/trover.yml']
+  pull_request:
+    paths: ['packages/trover/**', 'packages/mailcaps/**', '.github/workflows/trover.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # mailcaps depends on ../trover, so trover's packages go in first.
+      - run: npm ci
+        working-directory: packages/trover
+      - run: npm ci
+        working-directory: packages/mailcaps
+      - run: npm run lint:types && npm test
+        working-directory: packages/trover
+      - run: npm run lint:types && npm test
+        working-directory: packages/mailcaps
+      - name: end to end, over 9P from wrangler dev
+        run: npm run test:e2e
+        working-directory: packages/mailcaps
+
+  garage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: cachix/install-nix-action@v31
+      - run: npm ci
+        working-directory: packages/trover
+      - run: npm ci
+        working-directory: packages/mailcaps
+      - name: a local Garage, a bucket and a key
+        working-directory: packages/trover
+        run: |
+          g=$(nix build --no-link --print-out-paths nixpkgs#garage_2)
+          echo "GARAGE=$g/bin/garage" >> "$GITHUB_ENV"
+      - working-directory: packages/trover
+        run: |
+          make .garage/garage.toml
+          (make garage GARAGE="$GARAGE" > garage.log 2>&1 &)
+          make .garage/env.sh GARAGE="$GARAGE"
+      - name: the S3 test against Garage
+        run: make test
+        working-directory: packages/trover
+      - name: synthetic mail, sealed into Garage and read back
+        run: make trial
+        working-directory: packages/mailcaps
