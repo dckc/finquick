@@ -11,10 +11,10 @@ const dec = new TextDecoder();
 // Photos, say: filed by year and month, named by title.
 const listText = [
   ['title', 'year', 'month', 'length', 'cap'].join('\t'),
-  ['an annual Christmas letter', '2006', '11', '11', 'tv1.AAAAAAAAone'].join('\t'),
-  ['HTML 4.0', '1998', '12', '5', 'tv1.BBBBBBBBtwo'].join('\t'),
-  ['an annual Christmas letter', '2006', '11', '11', 'tv1.AAAAAAAAone'].join('\t'),
-  ['', '', '', '3', 'tv1.CCCCCCCCtri'].join('\t'),
+  ['an annual Christmas letter', '2006', '11', '11', 'tv2.AAAAAAAAone'].join('\t'),
+  ['HTML 4.0', '1998', '12', '5', 'tv2.BBBBBBBBtwo'].join('\t'),
+  ['an annual Christmas letter', '2006', '11', '11', 'tv2.AAAAAAAAone'].join('\t'),
+  ['', '', '', '3', 'tv2.CCCCCCCCtri'].join('\t'),
 ].join('\n');
 
 /**
@@ -27,7 +27,7 @@ const byMonth = ({ labels }) =>
     : { dir: ['undated'], stem: slug(labels.title), ext: '.jpg', mtime: 0 };
 
 /** @type {Record<string, string>} */
-const bodies = { 'tv1.AAAAAAAAone': 'hello world', 'tv1.BBBBBBBBtwo': 'html4', 'tv1.CCCCCCCCtri': 'xyz' };
+const bodies = { 'tv2.AAAAAAAAone': 'hello world', 'tv2.BBBBBBBBtwo': 'html4', 'tv2.CCCCCCCCtri': 'xyz' };
 
 const setup = () => {
   /** @type {string[]} */
@@ -135,7 +135,7 @@ test('mount, walk to a month, list it, and read a message', async () => {
   assert.equal(n, 5);
   const eof = await rpc(T.Tread, (w) => w.u32(3).u64(11).u32(100));
   assert.equal(eof.r.u32(), 0);
-  assert.deepEqual(opened, ['tv1.AAAAAAAAone']);
+  assert.deepEqual(opened, ['tv2.AAAAAAAAone']);
 });
 
 test('index.tsv lists headers and no capabilities', async () => {
@@ -149,7 +149,7 @@ test('index.tsv lists headers and no capabilities', async () => {
   const text = dec.decode(read.body.subarray(4, 4 + n));
   assert.match(text, /^title\tyear\tmonth\n/);
   assert.match(text, /\nHTML 4.0\t1998\t12\n/);
-  assert.ok(!text.includes('tv1.'));
+  assert.ok(!text.includes('tv2.'));
 });
 
 test('refusals: unknown names, writing, unknown fids, a wrong attach name', async () => {

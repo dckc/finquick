@@ -6,7 +6,7 @@ import { makeS3Bucket, s3ConfigFrom, S3_ENV_HELP } from '../src/bucket.js';
 
 const HELP = `usage: open.js < CAP-FILE
 
-Fetch the object that the capability on stdin (tv1.…) designates from the
+Fetch the object that the capability on stdin (tv2.…) designates from the
 bucket, decrypt it, and write it to stdout. The capability is read from stdin,
 never from the command line, where ps would show it.
 

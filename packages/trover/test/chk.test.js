@@ -1,7 +1,8 @@
 // @ts-check
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeSealer, openCap, readKeyOf } from '../src/chk.js';
+import { spawnSync } from 'node:child_process';
+import { makeSealer, openCap, parseCap } from '../src/chk.js';
 import { makeMemoryBucket } from '../src/bucket.js';
 import { parseIndex, parseList, sealRows } from '../src/list.js';
 
@@ -16,14 +17,14 @@ test('a capability opens the message it was sealed from', async () => {
   const { cap, storageIndex, ciphertext } = await sealer.seal(msg);
   await bucket.put(storageIndex, ciphertext);
   assert.deepEqual(await openCap(subtle, cap, bucket.get), msg);
-  assert.equal(readKeyOf(cap).length, 32);
+  assert.equal(parseCap(cap).readKey.length, 32);
 });
 
 test('the bucket sees neither the message nor the key', async () => {
   const { cap, storageIndex, ciphertext } = await (await makeSealer(subtle, secret)).seal(msg);
   const text = new TextDecoder('latin1').decode(ciphertext);
   assert.ok(!text.includes('hello'));
-  assert.ok(!storageIndex.includes(cap.slice(4)));
+  assert.ok(!storageIndex.includes(cap.slice(4, 47)));
 });
 
 test('sealing is repeatable under one secret, and differs under another', async () => {
@@ -35,7 +36,7 @@ test('sealing is repeatable under one secret, and differs under another', async 
   assert.notEqual(a.cap, c.cap);
 });
 
-test('a ciphertext moved to another name, or altered, is refused', async () => {
+test('a ciphertext moved to another name, or altered, is refused (checked by hash)', async () => {
   const sealer = await makeSealer(subtle, secret);
   const one = await sealer.seal(msg);
   const two = await sealer.seal(enc.encode('another message'));
@@ -45,9 +46,22 @@ test('a ciphertext moved to another name, or altered, is refused', async () => {
   await assert.rejects(openCap(subtle, one.cap, async () => bad));
 });
 
+test('openssl opens a capability, and sha256sum checks it', async (t) => {
+  const { cap, ciphertext } = await (await makeSealer(subtle, secret)).seal(msg);
+  const { readKey, hash } = parseCap(cap);
+  const hex = (/** @type {Uint8Array} */ b) => Buffer.from(b).toString('hex');
+  const args = ['enc', '-d', '-aes-256-ctr', '-K', hex(readKey), '-iv', '0'.repeat(32)];
+  const out = spawnSync('openssl', args, { input: ciphertext });
+  if (out.error) return t.skip('no openssl');
+  assert.deepEqual(new Uint8Array(out.stdout), msg);
+  const sum = spawnSync('sha256sum', { input: out.stdout });
+  assert.equal(sum.stdout.toString().split(' ')[0], hex(hash));
+});
+
 test('a capability of another kind, or a short key, is refused', () => {
-  assert.throws(() => readKeyOf('xx.AAAA'), /not a trover capability/);
-  assert.throws(() => readKeyOf('tv1.AAAA'), /32-byte key/);
+  assert.throws(() => parseCap('xx.AAAA'), /not a trover capability/);
+  assert.throws(() => parseCap(`tv1.${'A'.repeat(43)}`), /not a trover capability/);
+  assert.throws(() => parseCap('tv2.AAAA'), /32-byte key/);
 });
 
 test('sealRows: a capability per index row; an object filed twice is stored once', async () => {

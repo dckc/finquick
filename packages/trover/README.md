@@ -1,6 +1,6 @@
 # trover: durable objects you hold by capability
 
-Each object (a mail message, a photo, a statement) becomes one encrypted object in any [S3](https://docs.aws.amazon.com/AmazonS3/latest/API/Welcome.html)-compatible bucket: [R2](https://developers.cloudflare.com/r2/), [Garage](https://garagehq.deuxfleurs.fr/), AWS. The key that decrypts it is its [capability](https://en.wikipedia.org/wiki/Capability-based_security): whoever holds `tv1.…` can read that object and no other, and the bucket's host sees only ciphertext under names that reveal nothing. A capability list, a TSV of labels and capabilities, is a grant of everything on it, and can itself be sealed, served as a read-only filesystem over [9P](https://en.wikipedia.org/wiki/9P_(protocol)), or narrowed by handing on fewer lines. Plans: [finquick#86](https://github.com/dckc/finquick/issues/86).
+Each object (a mail message, a photo, a statement) becomes one encrypted object in any [S3](https://docs.aws.amazon.com/AmazonS3/latest/API/Welcome.html)-compatible bucket: [R2](https://developers.cloudflare.com/r2/), [Garage](https://garagehq.deuxfleurs.fr/), AWS. The key that decrypts it is its [capability](https://en.wikipedia.org/wiki/Capability-based_security): whoever holds `tv2.…` can read that object and no other, and the bucket's host sees only ciphertext under names that reveal nothing. A capability list, a TSV of labels and capabilities, is a grant of everything on it, and can itself be sealed, served as a read-only filesystem over [9P](https://en.wikipedia.org/wiki/9P_(protocol)), or narrowed by handing on fewer lines. Plans: [finquick#86](https://github.com/dckc/finquick/issues/86).
 
 ## Getting started
 
@@ -55,9 +55,20 @@ Whatever serves 9P decrypts what it serves, so run it where you'd keep the objec
 As in [Tahoe-LAFS](https://tahoe-lafs.org/)'s [CHK (content-hash key) encoding](https://tahoe-lafs.readthedocs.io/en/latest/specifications/file-encoding.html) of immutable files, with a [convergence secret](https://tahoe-lafs.readthedocs.io/en/latest/convergence-secret.html):
 
 - **read key** = HMAC-SHA-256(convergence secret, SHA-256(object)). The same object always seals the same way, so sealing is repeatable and an object filed twice is stored once. Without the secret, nobody can confirm a guess at an object's contents.
-- **object name** = `tv1/` + hex SHA-256(`trover-si-v1:` + read key).
-- **ciphertext** = AES-256-GCM under the read key, with the object name as associated data, so a ciphertext moved to another name is refused.
-- **capability** = `tv1.` + base64url(read key).
+- **object name** = `tv2/` + hex SHA-256(`trover-si-v2:` + read key).
+- **ciphertext** = [AES-256-CTR](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38a.pdf) under the read key, counting from a zero counter block. Each key encrypts one object only, so no keystream is used twice.
+- **capability** = `tv2.` + base64url(read key + SHA-256(object)). Opening checks that the object decrypts to that hash, so an altered ciphertext, or one moved to another name, is refused.
+
+Opening a capability takes nothing but stock tools, so an archive outlives this code:
+
+```bash
+c=$(cat cap)    # tv2.…
+b=$(printf %s "${c#tv2.}==" | tr -- '-_' '+/' | base64 -d 2>/dev/null | od -An -tx1 | tr -d ' \n')
+openssl enc -d -aes-256-ctr -K ${b:0:64} -iv 00000000000000000000000000000000 -in obj > obj.out
+sha256sum obj.out    # must equal ${b:64}
+```
+
+`-K` puts the key on the command line, where `ps` shows it to other users of the machine; do this where you're the only one.
 
 `src/chk.js` uses only [WebCrypto](https://www.w3.org/TR/WebCryptoAPI/), so the same code opens a capability in Node, a browser or a Worker.
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { placeMessage, messageIdMatches } from '../src/place.js';
 
 /** @param {Record<string, string>} labels */
-const row = (labels) => ({ labels, length: 1, cap: 'tv1.x' });
+const row = (labels) => ({ labels, length: 1, cap: 'tv2.x' });
 
 test('a message is filed by the date its sender wrote, not UTC', () => {
   assert.deepEqual(placeMessage(row({ date: 'Thu, 30 Nov 2006 18:55:39 -0600', subject: 'an annual Christmas letter' })), {

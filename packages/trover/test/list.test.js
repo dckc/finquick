@@ -5,15 +5,15 @@ import { parseList, parseIndex, formatList, filterRows, listing, grepLines, mapL
 
 const text = [
   ['key', 'date', 'from', 'subject', 'length', 'cap'].join('\t'),
-  ['<a@w3.org>', 'Tue, 1 Dec 1998', 'Tim <timbl@w3.org>', 'HTML 4.0 decision', '10', 'tv1.A'].join('\t'),
-  ['<b@w3.org>', 'Wed, 2 Dec 1998', 'Dan <connolly@w3.org>', 'Re: HTML 4.0 decision', '20', 'tv1.B'].join('\t'),
-  ['<c@w3.org>', 'Thu, 3 Dec 1998', 'Dan <connolly@w3.org>', 'office purge', '30', 'tv1.C'].join('\t'),
+  ['<a@w3.org>', 'Tue, 1 Dec 1998', 'Tim <timbl@w3.org>', 'HTML 4.0 decision', '10', 'tv2.A'].join('\t'),
+  ['<b@w3.org>', 'Wed, 2 Dec 1998', 'Dan <connolly@w3.org>', 'Re: HTML 4.0 decision', '20', 'tv2.B'].join('\t'),
+  ['<c@w3.org>', 'Thu, 3 Dec 1998', 'Dan <connolly@w3.org>', 'office purge', '30', 'tv2.C'].join('\t'),
 ].join('\n');
 
 test('parseList takes any label columns; formatList writes it back', () => {
   const list = parseList(text);
   assert.deepEqual(list.columns, ['key', 'date', 'from', 'subject']);
-  assert.equal(list.rows[1].cap, 'tv1.B');
+  assert.equal(list.rows[1].cap, 'tv2.B');
   assert.equal(list.rows[2].length, 30);
   assert.equal(formatList(list.columns, list.rows), `${text}\n`);
 });
@@ -28,9 +28,9 @@ test('a list or index without its tail columns, or a short line, is refused', ()
 test('filterRows: every term must appear in some label, ignoring case', () => {
   const { rows } = parseList(text);
   assert.equal(filterRows(rows, []).length, 3);
-  assert.deepEqual(filterRows(rows, ['html']).map((r) => r.cap), ['tv1.A', 'tv1.B']);
-  assert.deepEqual(filterRows(rows, ['html', 'connolly']).map((r) => r.cap), ['tv1.B']);
-  assert.equal(filterRows(rows, ['tv1']).length, 0, 'the capability is not searched');
+  assert.deepEqual(filterRows(rows, ['html']).map((r) => r.cap), ['tv2.A', 'tv2.B']);
+  assert.deepEqual(filterRows(rows, ['html', 'connolly']).map((r) => r.cap), ['tv2.B']);
+  assert.equal(filterRows(rows, ['tv2']).length, 0, 'the capability is not searched');
 });
 
 test('listing leaves the capability out', () => {

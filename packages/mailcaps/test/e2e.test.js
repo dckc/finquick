@@ -102,9 +102,9 @@ test('synthetic mail, sealed and read back over 9P from the Worker', { skip }, a
 
   const index = (await trover('9p.js', [NINEP, capFile, 'cat', '/index.tsv'])).stdout.toString();
   assert.match(index, /^message_id\tdate\tfrom\tsubject\n/);
-  assert.ok(!index.includes('tv1.'), 'the index shows no capabilities');
+  assert.ok(!index.includes('tv2.'), 'the index shows no capabilities');
 
   const bogus = path.join(dir, 'bogus.cap');
-  await writeFile(bogus, `tv1.${'A'.repeat(43)}\n`);
+  await writeFile(bogus, `tv2.${'A'.repeat(86)}\n`);
   assert.notEqual((await trover('9p.js', [NINEP, bogus, 'ls', '/'])).code, 0, 'a made-up capability is refused');
 });
