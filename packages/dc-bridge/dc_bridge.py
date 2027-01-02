@@ -2,7 +2,8 @@
 """Relay one Delta Chat conversation to and from a line-oriented agent.
 
 Usage (STATE is a private directory for the account, spool, and models):
-  dc_bridge.py STATE run         configure the bot account if needed, then relay;
+  dc_bridge.py STATE run [NAME]  configure the bot account if needed (display name
+                                 NAME, default cloros1), then relay;
                                  events go to stdout as JSON lines
   dc_bridge.py STATE send TEXT   queue TEXT as a text reply in the bound chat
   dc_bridge.py STATE say TEXT    queue TEXT as a voice reply (with TEXT as caption)
@@ -186,13 +187,13 @@ class Bridge:
         chat.send_message(text=reply["text"], viewtype=ViewType.VOICE, file=str(ogg))
 
 
-def ensure_account(dc: DeltaChat) -> Account:
+def ensure_account(dc: DeltaChat, name: str) -> Account:
     accounts = dc.get_all_accounts()
     account = accounts[0] if accounts else dc.add_account()
     if not account.is_configured():
         logging.info("creating account via %s", RELAY_QR)
         account.set_config_from_qr(RELAY_QR)
-        account.update_config(displayname=DISPLAY_NAME, bot="1")
+        account.update_config(displayname=name, bot="1")
         account.configure()
     return account
 
@@ -223,6 +224,8 @@ def main(argv: list[str], cwd: Path, Rpc: type, exec: Exec, stdout: TextIO, time
             outbox.put(Reply(text=text, voice=True))
             return 0
         case ["run"]:
+            name = DISPLAY_NAME
+        case ["run", name]:
             pass
         case _:
             stdout.write(__doc__ or "")
@@ -230,7 +233,7 @@ def main(argv: list[str], cwd: Path, Rpc: type, exec: Exec, stdout: TextIO, time
     state.mkdir(parents=True, exist_ok=True)
     speech = Speech(exec, state / "models", state / "scratch", time_ns)
     with Rpc(accounts_dir=str(state / "accounts")) as rpc:
-        account = ensure_account(DeltaChat(rpc))
+        account = ensure_account(DeltaChat(rpc), name)
         bridge = Bridge(account, BoundChat(state / "chat_id"), speech, stdout)
         account.start_io()
         bridge.announce()
