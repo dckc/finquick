@@ -15,23 +15,25 @@ The script follows [DisciplinedPython](https://codeberg.org/dckc/awesome-ocap/sr
 
 ## Run it
 
-`STATE` is a private directory (mode 700): it holds the account's keys, the outbox, and the models.
+`STATE` is a private directory (mode 700) outside any repository: it holds the account's keys, the outbox, and the models. Each workspace that wants its own bot gets its own `STATE`; they can share one `models` directory by symlink.
 
 ```sh
-mkdir -m 700 ../.dc-bridge-state
-mkdir ../.dc-bridge-state/models && cd ../.dc-bridge-state/models
-nix-shell ../../dc-bridge/shell.nix --run 'whisper-cpp-download-ggml-model base.en .'
+STATE=~/.local/state/dc-bridge
+mkdir -p -m 700 $STATE/models && cd $STATE/models
+nix-shell $OLDPWD/shell.nix --run 'whisper-cpp-download-ggml-model base.en .'
 v=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx
 curl -sSfLO "$v" && curl -sSfLO "$v.json"
-cd ../../dc-bridge
-nix-shell --run './dc_bridge.py ../.dc-bridge-state run' >> dc-bridge.jsonl
+cd -
+nix-shell --run "./dc_bridge.py $STATE run mybot" >> $STATE/events.jsonl
 ```
+
+`mybot` is the bot's display name, set when the account is created; it defaults to `cloros1`.
 
 In another shell:
 
 ```sh
-nix-shell --run './dc_bridge.py ../.dc-bridge-state send "hello"'
-nix-shell --run './dc_bridge.py ../.dc-bridge-state say "hello, in voice"'
+nix-shell --run "./dc_bridge.py $STATE send 'hello'"
+nix-shell --run "./dc_bridge.py $STATE say 'hello, in voice'"
 ```
 
 Live calls aren't supported yet; voice is by voice note.
